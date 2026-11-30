@@ -53,8 +53,8 @@ const tones = {
 
 function Banner({ tone, label, children }: { tone: keyof typeof tones; label: string; children: React.ReactNode }) {
   return (
-    <section role="alert" aria-label={label} className={`${tones[tone]} px-5 py-3 text-sm`}>
-      <div className="mx-auto flex max-w-xl flex-wrap items-center justify-between gap-x-3 gap-y-2">{children}</div>
+    <section role="alert" aria-label={label} className={`${tones[tone]} px-5 py-3 text-sm md:px-8`}>
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-3 gap-y-2">{children}</div>
     </section>
   );
 }

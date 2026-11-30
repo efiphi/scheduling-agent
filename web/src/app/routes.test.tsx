@@ -11,7 +11,7 @@ describe("app shell", () => {
     expect(await screen.findByRole("heading", { name: "תור אישורים" })).toBeInTheDocument();
   });
 
-  it("navigates between the four main screens from the bottom nav", async () => {
+  it("navigates between the main screens from the bottom nav", async () => {
     const user = userEvent.setup();
     renderApp("/", notConnectedSource);
     // The sidebar and the bottom nav both render here (no CSS in jsdom); a browser shows one.
@@ -21,7 +21,6 @@ describe("app shell", () => {
 
     for (const [link, heading] of [
       ["היסטוריה", "היסטוריה"],
-      ["אנשי קשר", "אנשי קשר"],
       ["הגדרות", "הגדרות"],
       ["תור", "תור אישורים"],
     ] as const) {
@@ -33,5 +32,14 @@ describe("app shell", () => {
   it("shows a not-found page for unknown paths", async () => {
     renderApp("/no-such-page", notConnectedSource);
     expect(await screen.findByRole("heading", { name: "הדף לא נמצא" })).toBeInTheDocument();
+  });
+});
+
+describe("nav", () => {
+  it("has no link to a screen the api does not serve yet", async () => {
+    renderApp("/", notConnectedSource);
+    const navs = await screen.findAllByRole("navigation", { name: "ניווט ראשי" });
+    for (const nav of navs) expect(within(nav).queryByRole("link", { name: "אנשי קשר" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "לסיכום היומי" })).not.toBeInTheDocument();
   });
 });

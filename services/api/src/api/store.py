@@ -133,6 +133,21 @@ SETTINGS_FIELDS = (
 
 
 @dataclass(frozen=True)
+class Dashboard:
+    """One user's activity since a moment, for the home screen. Counts only, no content."""
+
+    waiting: int  # pending and not expired
+    conversations: int  # threads the agent took up
+    proposals: int  # replies with slots it drafted
+    approved: int
+    booked: int  # meetings created on the calendar
+    approvals_by_channel: dict[str, int]
+    median_minutes_to_approve: float | None
+    security_events: dict[str, int]  # by kind
+    filtered_emails_week: int  # skipped as not a meeting request; kept 7 days only
+
+
+@dataclass(frozen=True)
 class Question:
     question_id: UUID
     question: str
@@ -183,6 +198,8 @@ class ApiStore(Protocol):
         ...
 
     def backup_numbers(self, user_id: UUID) -> list[str]: ...
+
+    def dashboard(self, user_id: UUID, since: datetime) -> Dashboard: ...
 
     def settings(self, user_id: UUID) -> SchedulingSettings: ...
 
@@ -488,6 +505,63 @@ class SqlApiStore:
                 {"u": user_id},
             ).scalars()
             return [str(r) for r in rows]
+
+    def dashboard(self, user_id: UUID, since: datetime) -> Dashboard:
+        p = {"u": user_id, "s": since}
+        with self._engine.begin() as conn:
+            set_user_context(conn, user_id)
+
+            def one(sql: str) -> Any:
+                return conn.execute(text(sql), p).scalar_one()
+
+            counts = conn.execute(
+                text(
+                    "SELECT"
+                    " count(*) FILTER (WHERE status = 'pending' AND expires_at > now()),"
+                    " count(*) FILTER (WHERE kind = 'reply_with_slots' AND created_at >= :s),"
+                    " count(*) FILTER (WHERE kind = 'create_event' AND status = 'executed'"
+                    "   AND executed_at >= :s)"
+                    " FROM app.pending_actions WHERE user_id = :u"
+                ),
+                p,
+            ).one()
+            channels = conn.execute(
+                text(
+                    "SELECT channel, count(*) FROM app.approvals"
+                    " WHERE user_id = :u AND approved_at >= :s GROUP BY channel"
+                ),
+                p,
+            ).all()
+            median = one(
+                "SELECT percentile_cont(0.5) WITHIN GROUP"
+                " (ORDER BY extract(epoch FROM p.approved_at - a.created_at) / 60)"
+                " FROM app.approvals AS p JOIN app.pending_actions AS a"
+                " ON a.user_id = p.user_id AND a.action_id = p.action_id"
+                " WHERE p.user_id = :u AND p.approved_at >= :s"
+            )
+            events = conn.execute(
+                text(
+                    "SELECT kind, count(*) FROM app.security_events"
+                    " WHERE user_id = :u AND at >= :s GROUP BY kind"
+                ),
+                p,
+            ).all()
+            return Dashboard(
+                waiting=counts[0],
+                conversations=one(
+                    "SELECT count(*) FROM app.threads WHERE user_id = :u AND created_at >= :s"
+                ),
+                proposals=counts[1],
+                approved=sum(n for _, n in channels),
+                booked=counts[2],
+                approvals_by_channel={c: n for c, n in channels},
+                median_minutes_to_approve=None if median is None else float(median),
+                security_events={k: n for k, n in events},
+                filtered_emails_week=one(
+                    "SELECT count(*) FROM app.skipped_emails"
+                    " WHERE user_id = :u AND received_at >= now() - interval '7 days'"
+                ),
+            )
 
     def settings(self, user_id: UUID) -> SchedulingSettings:
         with self._engine.begin() as conn:

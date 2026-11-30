@@ -3,7 +3,7 @@
 import json
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import time
+from datetime import UTC, datetime, time, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -197,3 +197,27 @@ def test_e7_an_expired_action_reads_as_expired_everywhere(
     assert store.action(a, stale).status == "expired"  # type: ignore[union-attr]
     assert not store.reject(a, stale)  # an expired action is not rejected after the fact
     assert [(h.action_id, h.status) for h in store.history(a, 10)] == [(stale, "expired")]
+
+
+def test_dashboard_counts_only_this_users_rows(
+    api: Engine, owner: Engine, two_users: tuple[UUID, UUID]
+) -> None:
+    a, b = two_users
+    mine, theirs = add_action(owner, a), add_action(owner, b)
+    add_action(owner, a, expires_in_minutes=-1)
+    store = SqlApiStore(api)
+    assert store.approve(a, mine, HASH) is ApproveResult.APPROVED
+    assert store.approve(b, theirs, HASH) is ApproveResult.APPROVED
+    with owner.begin() as conn:
+        for uid in (a, b):
+            conn.execute(
+                text(
+                    "INSERT INTO app.security_events (user_id, kind, details)"
+                    " VALUES (:u, 'policy_guard_rejected', '{}')"
+                ),
+                {"u": uid},
+            )
+    d = store.dashboard(a, datetime.now(UTC) - timedelta(days=30))
+    assert (d.waiting, d.approved, d.approvals_by_channel) == (0, 1, {"web": 1})
+    assert d.security_events == {"policy_guard_rejected": 1}  # not the other user's (T13)
+    assert d.median_minutes_to_approve is not None

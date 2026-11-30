@@ -20,7 +20,7 @@ This table says what is checked. Whether it passes is reported by CI.
 | T10 | זיוף או שימוש חוזר בכפתור אישור | 7 |  |  |
 | T11 | אובדן או גניבה של הטלפון | 5 |  |  |
 | T12 | הנדסה חברתית מול המשתמש |  |  | A person is the target, so code cannot prove the result. What code can do is covered under T5 and E2: new recipients are tagged and full addresses shown. |
-| T13 | דליפה בין משתמשים (cross-tenant) | 23 |  |  |
+| T13 | דליפה בין משתמשים (cross-tenant) | 24 |  |  |
 | T14 | ניצול לרעה של הזמנה | 18 |  |  |
 | T15 | סוכן זדוני או פרוץ בתיאום בין סוכנים (שלב 2) |  | 1 |  |
 | T16 | גניבת טוקני OAuth | 17 |  |  |

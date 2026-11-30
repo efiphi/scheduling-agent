@@ -58,7 +58,7 @@ function Stat({ label, value }: { label: string; value: number }) {
     // Label first in the markup (valid <dl>), number shown on top.
     <div className="flex flex-col-reverse">
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className="text-2xl font-bold">{value}</dd>
+      <dd className="text-2xl font-semibold">{value}</dd>
     </div>
   );
 }

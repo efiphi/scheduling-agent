@@ -66,10 +66,10 @@ export function OnboardingPage() {
   const isLast = index === steps.length - 1;
 
   return (
-    <section className="pt-6">
+    <section className="mx-auto max-w-xl pt-6">
       <PageTitle eyebrow={`שלב ${index + 1} מתוך ${steps.length}`}>הגדרה ראשונית</PageTitle>
 
-      <ol aria-label="שלבים" className="mb-5 flex gap-1.5">
+      <ol aria-label="שלבים" className="mb-5 flex gap-2">
         {steps.map((s, i) => (
           <li key={s.title} className={`h-1.5 flex-1 rounded-full ${i <= index || s.done ? "bg-accent" : "bg-line"}`}>
             <span className="sr-only">
@@ -80,7 +80,7 @@ export function OnboardingPage() {
         ))}
       </ol>
 
-      <div className="mb-6 rounded-[var(--radius-card)] border border-line bg-surface p-4" aria-live="polite">
+      <div className="mb-6 rounded-card border border-line bg-surface p-4" aria-live="polite">
         <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
           {step?.title}
           {step?.done && (
@@ -173,7 +173,7 @@ function StopCodeStep() {
         </label>
         <input id="onboarding-stop-code" type="password" autoComplete="new-password" minLength={6} required value={code}
           onChange={(e) => setCode(e.target.value)} placeholder="6 תווים לפחות"
-          className="min-h-12 flex-1 rounded-xl border border-line-strong bg-surface px-3" />
+          className="min-h-12 flex-1 rounded-control border border-line-strong bg-surface px-3" />
         <button type="submit" className={buttonClass.secondary}>
           שמור
         </button>

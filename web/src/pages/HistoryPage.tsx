@@ -25,7 +25,7 @@ export function HistoryPage() {
         <select
           value={channel}
           onChange={(e) => setChannel(e.target.value as Channel | "all")}
-          className="min-h-11 rounded-xl border border-line-strong bg-surface px-3 text-[0.9375rem] font-normal"
+          className="min-h-11 rounded-control border border-line-strong bg-surface px-3 text-body font-normal"
         >
           <option value="all">הכל</option>
           {(Object.keys(channelLabel) as Channel[]).map((c) => (
@@ -39,17 +39,17 @@ export function HistoryPage() {
       {shown.length === 0 ? (
         <Empty>עדיין אין פעולות בהיסטוריה.</Empty>
       ) : (
-        <ol className="flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface">
+        <ol className="flex flex-col overflow-hidden rounded-card border border-line bg-surface">
           {shown.map((e) => (
-            <li key={e.id} className="flex flex-col gap-0.5 border-b border-line-soft p-3.5 last:border-b-0">
-              <p dir="auto" className="text-[0.9375rem] font-semibold">
+            <li key={e.id} className="flex flex-col gap-0.5 border-b border-line-soft p-4 last:border-b-0">
+              <p dir="auto" className="text-body font-semibold">
                 {e.summary}
               </p>
-              <p className="text-[0.8125rem] text-muted">
+              <p className="text-caption text-muted">
                 {formatDateTime(e.at)} · {historyKindLabel(e.kind)} · {channelLabel[e.channel]}
               </p>
               {(e.decidedBy || e.contactName) && (
-                <p className="text-[0.8125rem] text-muted">
+                <p className="text-caption text-muted">
                   {e.contactName && <span>איש קשר: {e.contactName}. </span>}
                   {e.decidedBy && <span>אישר: {e.decidedBy}</span>}
                 </p>

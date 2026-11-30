@@ -14,7 +14,10 @@ describe("app shell", () => {
   it("navigates between the four main screens from the bottom nav", async () => {
     const user = userEvent.setup();
     renderApp("/", notConnectedSource);
-    const nav = await screen.findByRole("navigation", { name: "ניווט ראשי" });
+    // The sidebar and the bottom nav both render here (no CSS in jsdom); a browser shows one.
+    const navs = await screen.findAllByRole("navigation", { name: "ניווט ראשי" });
+    expect(navs).toHaveLength(2);
+    const nav = navs[1] ?? document.body;
 
     for (const [link, heading] of [
       ["היסטוריה", "היסטוריה"],

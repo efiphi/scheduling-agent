@@ -46,7 +46,7 @@ export function QueuePage() {
         // UC-M7: the agent asks instead of guessing. Plain text only (T19).
         <section aria-label="שאלות מהסוכן" className="mb-5 flex flex-col gap-2">
           {questions.map((q) => (
-            <div key={q.id} className="flex items-start gap-3 rounded-2xl border border-warn-line bg-warn-bg p-3.5 text-sm text-warn-ink">
+            <div key={q.id} className="flex items-start gap-3 rounded-control border border-warn-line bg-warn-bg p-4 text-sm text-warn-ink">
               <p dir="auto" className="flex-1 leading-relaxed">
                 {q.question}
               </p>
@@ -58,7 +58,7 @@ export function QueuePage() {
         </section>
       )}
       <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 className="text-lg font-bold">מחכות לאישור שלך</h2>
+        <h2 className="text-lg font-semibold">מחכות לאישור שלך</h2>
         {/* Summaries sit at the top of the queue screen (docs/04-web-app.md, screen map). */}
         <Link to="/summary" className={`${buttonClass.link} text-sm`}>
           לסיכום היומי
@@ -67,7 +67,7 @@ export function QueuePage() {
       {sorted.length === 0 ? (
         <Empty>אין כרגע פעולות שמחכות לך.</Empty>
       ) : (
-        <ul className="flex flex-col gap-3.5">
+        <ul className="flex flex-col gap-4">
           {sorted.map((a) => (
             <li key={a.id}>
               <ActionCard action={a} onDecided={decided} />

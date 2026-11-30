@@ -44,7 +44,7 @@ export function GoogleConnectButton({ status, returnTo }: { status: ConnectionSt
 /** The scopes the gateway asks for, and why (ADR-010, invariant 6). */
 export function GoogleScopes() {
   return (
-    <ul className="flex flex-col gap-1.5 text-sm text-ink-soft">
+    <ul className="flex flex-col gap-2 text-sm text-ink-soft">
       <li>קריאת מיילים, כדי לזהות בקשות לפגישה. בלי הרשאה למחוק או לשנות מיילים.</li>
       <li>שליחת מיילים, רק תשובות שאישרת, באותה שיחה.</li>
       <li>אירועים ביומנים שלך, כדי לבדוק מתי אתה פנוי ולקבוע פגישות עם Meet.</li>

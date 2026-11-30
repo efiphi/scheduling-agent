@@ -46,8 +46,8 @@ export function InvitePage() {
   }
 
   return (
-    <section className="flex flex-col gap-5 pt-10">
-      <span className="flex size-14 items-center justify-center rounded-[1.125rem] bg-accent text-white">
+    <section className="mx-auto flex max-w-xl flex-col gap-5 pt-10">
+      <span className="flex size-14 items-center justify-center rounded-card bg-accent text-white">
         <Icon name="calendar" className="size-7" />
       </span>
       <PageTitle>הזמנה</PageTitle>
@@ -66,7 +66,7 @@ export function InvitePage() {
 
       {state.kind === "ready" && (
         <>
-          <p className="text-[1.0625rem] leading-relaxed text-ink-soft">
+          <p className="text-lead leading-relaxed text-ink-soft">
             הוזמנת להשתמש בסוכן הפגישות. ההזמנה מיועדת לחשבון Google <bdi className="font-semibold text-ink">{state.emailHint}</bdi>.
           </p>
           <ul className="flex flex-col gap-2 text-sm text-ink-soft">
@@ -77,7 +77,7 @@ export function InvitePage() {
           <button type="button" disabled={busy} onClick={() => void join(state.token)} className={`${buttonClass.primary} min-h-14`}>
             התחברות עם Google
           </button>
-          <p className="text-center text-[0.8125rem] text-muted">ההתחברות מבקשת רק את הזהות שלך. גישה למייל מבקשים בשלב הבא, בנפרד.</p>
+          <p className="text-center text-caption text-muted">ההתחברות מבקשת רק את הזהות שלך. גישה למייל מבקשים בשלב הבא, בנפרד.</p>
         </>
       )}
     </section>

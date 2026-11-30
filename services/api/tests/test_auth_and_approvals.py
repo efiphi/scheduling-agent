@@ -1,7 +1,7 @@
 """Login, sessions, CSRF and approvals in the api (T10, T13, T14, T16), with fakes."""
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 from uuid import UUID
 
@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from api.google_login import Identity, LoginError
 from api.main import COOKIE, Deps, create_app
+from shared import spend_cap
 from shared.streams import APPROVED_ACTIONS
 
 
@@ -282,3 +283,22 @@ def test_t13_history_shows_only_your_own_actions(s: Setup) -> None:
     theirs = s.store.add_action(other)
     s.store.reject(other, theirs)
     assert s.client.get("/history").json() == []
+
+
+def test_e7_an_expired_action_leaves_the_queue_and_shows_in_history(s: Setup) -> None:
+    s.log_in()
+    live = s.store.add_action(s.user)
+    stale = s.store.add_action(s.user, expires_in=timedelta(minutes=-1))
+    queue = [a["action_id"] for a in s.client.get("/actions").json()]
+    assert queue == [str(live)]
+    history = {h["action_id"]: h for h in s.client.get("/history").json()}
+    assert history[str(stale)]["status"] == "expired"
+    assert history[str(stale)]["refusal"]["code"] == "expired"
+    assert str(live) not in history
+
+
+def test_t24_the_spend_cap_is_shown_not_silent(s: Setup) -> None:
+    s.log_in()
+    assert s.client.get("/me").json()["spend_cap_reached"] is False
+    s.redis.values[spend_cap.reached_key(datetime.now(UTC))] = "1"
+    assert s.client.get("/me").json()["spend_cap_reached"] is True

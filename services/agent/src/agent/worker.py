@@ -34,7 +34,7 @@ from redis.exceptions import TimeoutError as RedisTimeoutError
 from agent.extraction import MODEL, AnthropicFormFiller, Usage
 from agent.free_busy import RedisFreeBusyClient
 from agent.graph import AgentState, build_graph, run
-from shared import log, metrics, tracing
+from shared import log, metrics, spend_cap, tracing
 from shared.messages import EmailTask
 from shared.streams import (
     AGENT_PLANS,
@@ -83,6 +83,10 @@ class SpendCap:
     def budget(self) -> float:
         return self._budget
 
+    def mark_reached(self) -> None:
+        """Tell the api the cap was hit today, so the owner sees it (E13)."""
+        self._redis.set(spend_cap.reached_key(self._clock()), 1, ex=2 * 24 * 3600)
+
     def add(self, usd: float) -> None:
         key = self._key()
         self._redis.incrbyfloat(key, usd)
@@ -115,6 +119,7 @@ class Worker:
         if self._cap.exhausted():
             if not self._paused_logged:
                 logger.warning("daily spend cap reached: agent paused until tomorrow (T24)")
+                self._cap.mark_reached()
                 self._paused_logged = True
             time.sleep(BLOCK_MS / 1000)
             return 0

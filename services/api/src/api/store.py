@@ -243,6 +243,15 @@ def _invite(row: Any) -> Invite:
 
 _ACTION_COLUMNS = "action_id, kind, status, payload, content_hash, expires_at, created_at"
 
+# Nothing writes 'expired': a pending action whose time passed simply reads as expired (E7).
+# Every query that shows an action's status goes through this one view of the table, so the
+# queue, WhatsApp, history and the dashboard agree on what is still waiting.
+_ACTIONS = (
+    "(SELECT user_id, action_id, kind,"
+    " CASE WHEN status = 'pending' AND expires_at <= now() THEN 'expired' ELSE status END"
+    " AS status, payload, content_hash, expires_at, created_at FROM app.pending_actions) AS a"
+)
+
 
 def _action(row: Any) -> Action:
     return Action(UUID(str(row[0])), row[1], row[2], dict(row[3]), row[4], row[5], row[6])
@@ -266,9 +275,7 @@ def _read_settings(conn: Any, user_id: UUID) -> SchedulingSettings:
             " FROM app.settings WHERE user_id = :u"
         ),
         {"u": user_id},
-    ).one_or_none()
-    if row is None:  # no row yet: the table's defaults
-        return DEFAULT_SETTINGS
+    ).one()  # every user gets a settings row when created (accept_invite, db.dev)
     return SchedulingSettings(row[0], tuple(row[1]), *row[2:])
 
 
@@ -279,18 +286,6 @@ def _plain(value: Any) -> Any:
     if isinstance(value, tuple):
         return list(value)
     return value
-
-
-# Must match the server defaults in db.models.Settings.
-DEFAULT_SETTINGS = SchedulingSettings(
-    time_zone="Asia/Jerusalem",
-    work_days=(0, 1, 2, 3, 4),
-    work_start=time(9, 0),
-    work_end=time(18, 0),
-    end_of_workday=time(18, 0),
-    buffer_minutes=15,
-    default_duration_minutes=30,
-)
 
 
 class SqlApiStore:
@@ -319,7 +314,7 @@ class SqlApiStore:
             set_user_context(conn, user_id)
             rows = conn.execute(
                 text(
-                    f"SELECT {_ACTION_COLUMNS} FROM app.pending_actions"  # noqa: S608 - fixed columns
+                    f"SELECT {_ACTION_COLUMNS} FROM {_ACTIONS}"  # noqa: S608 - fixed SQL
                     " WHERE user_id = :u AND status = :s ORDER BY expires_at, created_at"
                 ),
                 {"u": user_id, "s": status},
@@ -331,7 +326,7 @@ class SqlApiStore:
             set_user_context(conn, user_id)
             row = conn.execute(
                 text(
-                    f"SELECT {_ACTION_COLUMNS} FROM app.pending_actions"  # noqa: S608 - fixed columns
+                    f"SELECT {_ACTION_COLUMNS} FROM {_ACTIONS}"  # noqa: S608 - fixed SQL
                     " WHERE user_id = :u AND action_id = :a"
                 ),
                 {"u": user_id, "a": action_id},
@@ -392,6 +387,7 @@ class SqlApiStore:
                 text(
                     "UPDATE app.pending_actions SET status = 'rejected', decided_at = now()"
                     " WHERE user_id = :u AND action_id = :a AND status = 'pending'"
+                    " AND expires_at > now()"
                 ),
                 {"u": user_id, "a": action_id},
             ).rowcount
@@ -503,11 +499,6 @@ class SqlApiStore:
     ) -> SchedulingSettings:
         with self._engine.begin() as conn:
             set_user_context(conn, user_id)
-            # A user created before settings existed still gets a row (defaults), then the update.
-            conn.execute(
-                text("INSERT INTO app.settings (user_id) VALUES (:u) ON CONFLICT DO NOTHING"),
-                {"u": user_id},
-            )
             old = _read_settings(conn, user_id)
             changed = {
                 f: _plain(getattr(new, f))
@@ -664,13 +655,16 @@ class SqlApiStore:
             set_user_context(conn, user_id)
             rows = conn.execute(
                 text(
-                    "SELECT a.action_id, a.kind, a.status,"
+                    "SELECT a.action_id, a.kind,"
+                    " CASE WHEN a.status = 'pending' THEN 'expired' ELSE a.status END,"
                     " coalesce(a.executed_at, a.decided_at, a.expires_at), a.payload, p.channel,"
                     " a.failure_reason"
                     " FROM app.pending_actions AS a"
                     " LEFT JOIN app.approvals AS p"
                     " ON p.user_id = a.user_id AND p.action_id = a.action_id"
-                    " WHERE a.user_id = :u AND a.status <> 'pending'"
+                    " WHERE a.user_id = :u"
+                    # Decided actions, and pending ones whose time passed (they read as expired).
+                    " AND NOT (a.status = 'pending' AND a.expires_at > now())"
                     " ORDER BY 4 DESC LIMIT :n"
                 ),
                 {"u": user_id, "n": limit},

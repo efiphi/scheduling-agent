@@ -14,6 +14,7 @@ from agent.extraction import Usage
 from agent.free_busy import RedisFreeBusyClient
 from agent.graph import build_graph
 from agent.worker import DEAD_LETTER, GROUP, SpendCap, Worker, cost_usd
+from shared import spend_cap
 from shared.messages import AgentPlan, FreeBusyReply, FreeBusyRequest, Interval
 from shared.streams import AGENT_PLANS, EMAIL_TASKS, FREE_BUSY_REQUESTS, free_busy_reply_key
 
@@ -59,6 +60,8 @@ def test_t24_over_the_daily_cap_tasks_wait_in_the_queue(redis_client: Redis) -> 
     assert w.step() == 0  # paused: the second task is not read
     assert filler.calls == 1
     assert redis_client.xlen(AGENT_PLANS) == 1
+    # The api reads this flag to tell the owner, instead of going quiet (E13).
+    assert redis_client.exists(spend_cap.reached_key(NOW))
 
 
 def test_spend_is_counted_per_day(redis_client: Redis) -> None:

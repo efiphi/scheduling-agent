@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { Account } from "../domain/account";
@@ -29,7 +29,9 @@ describe("status banners", () => {
   it("test_t11_paused_banner_on_every_screen", async () => {
     for (const path of ["/", "/settings", "/contacts"]) {
       const { unmount } = renderApp(path, withAccount({ agentStatus: "paused" }));
-      expect(await screen.findByRole("alert", { name: "הסוכן מושהה" })).toBeInTheDocument();
+      const banner = await screen.findByRole("alert", { name: "הסוכן מושהה" });
+      // A working way back, not a dead button: resuming happens on the security screen.
+      expect(within(banner).getByRole("link", { name: "להחזרה לפעולה" })).toHaveAttribute("href", "/settings/security");
       unmount();
     }
   });

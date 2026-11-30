@@ -2,7 +2,6 @@ import { Link } from "react-router";
 
 import type { Account } from "../domain/account";
 import { useOnline } from "../lib/online";
-import { PendingButton } from "./ui";
 
 // Account-wide states shown at the top of every screen (docs/04-web-app.md, "special states").
 // Most severe first. With no account loaded (nothing connected yet) only "offline" can show.
@@ -15,7 +14,10 @@ export function StatusBanners({ account }: { account: Account | null }) {
         // T11, ADR-014: paused by the stop code or the pause button. Resuming needs a fresh login.
         <Banner tone="danger" label="הסוכן מושהה">
           <p>הסוכן מושהה וכל הפעולות הממתינות בוטלו. חזרה לפעולה דורשת התחברות מחדש.</p>
-          <PendingButton>החזר לפעולה</PendingButton>
+          {/* Resuming needs a fresh login, which the security screen handles (ADR-014). */}
+          <Link to="/settings/security" className="font-semibold underline">
+            להחזרה לפעולה
+          </Link>
         </Banner>
       )}
 

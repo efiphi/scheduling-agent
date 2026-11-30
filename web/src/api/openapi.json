@@ -472,6 +472,10 @@
             "title": "Is Admin",
             "type": "boolean"
           },
+          "spend_cap_reached": {
+            "title": "Spend Cap Reached",
+            "type": "boolean"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -487,6 +491,7 @@
           "is_admin",
           "google_status",
           "whatsapp_verified",
+          "spend_cap_reached",
           "csrf_token"
         ],
         "title": "Me",

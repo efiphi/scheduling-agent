@@ -31,7 +31,7 @@ This table says what is checked. Whether it passes is reported by CI.
 | T21 | הגדרות Kubernetes חלשות | 10 |  |  |
 | T22 | דליפת מידע דרך לוגים ומעקב | 13 |  |  |
 | T23 | חשיפה לספק מודל השפה | 1 |  |  |
-| T24 | הצפת מיילים (denial of wallet) | 9 |  |  |
+| T24 | הצפת מיילים (denial of wallet) | 10 |  |  |
 | T25 | לולאה בין סוכנים או מענים אוטומטיים | 3 |  |  |
 | T26 | הצפת היומן | 1 |  |  |
 | T27 | חסימת מספר הווטסאפ | 1 |  |  |
@@ -45,10 +45,10 @@ This table says what is checked. Whether it passes is reported by CI.
 | E4 | פירוש שגוי של תאריכים בשפה טבעית | 2 |  |  |
 | E5 | התחייבויות שלא ביקשו | 1 |  |  |
 | E6 | דליפה בין לקוחות | 1 |  |  |
-| E7 | פעולה שהתיישנה | 5 |  |  |
+| E7 | פעולה שהתיישנה | 8 |  |  |
 | E8 | ביצוע כפול | 7 |  |  |
 | E9 | סיווג שגוי של מיילים | 1 |  |  |
 | E10 | טעויות ב-thread עם כמה משתתפים | 3 |  |  |
 | E11 | ביטול או שינוי של האירוע הלא נכון |  |  | No cancelling or moving events yet: the only actions are a reply and a new event. Needs tests when UC-M4 and UC-M5 are built. |
 | E12 | עייפות אישורים |  |  | A human factor. Measuring it needs real use over time, and the MVP has no such data. |
-| E13 | כשל שקט | 22 |  |  |
+| E13 | כשל שקט | 23 |  |  |

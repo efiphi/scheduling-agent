@@ -204,6 +204,13 @@ class InboxState:
         count = self._redis.get(f"wa-rate:{kind}:{_digest(key)}")
         return count is not None and int(count) >= limit[0]
 
+    def handled(self, message_id: str) -> bool:
+        """True if this message was already handled: Meta re-sends when it gets no answer."""
+        return bool(self._redis.exists(f"wa-seen:{_digest(message_id)}"))
+
+    def mark_handled(self, message_id: str) -> None:
+        self._redis.set(f"wa-seen:{_digest(message_id)}", 1, ex=86_400)
+
     def open_window(self, user_id: UUID) -> None:
         self._redis.set(f"wa-window:{user_id}", 1, ex=WINDOW_SECONDS)
 
@@ -268,6 +275,15 @@ class Inbox:
     hand_over: Callable[[UUID, UUID], None] = lambda user_id, action_id: None
 
     def handle(self, message: Inbound) -> str:
+        # Marked only after it was handled: if handling fails, Meta's re-send still gets
+        # through, so a stop code is never lost to a crash (invariant 12).
+        if self.state.handled(message.message_id):
+            return "duplicate"  # already handled once: no second round of cards
+        outcome = self._handle(message)
+        self.state.mark_handled(message.message_id)
+        return outcome
+
+    def _handle(self, message: Inbound) -> str:
         number, text = message.sender, message.text
         if self.state.over_limit("sender", number, SENDER_LIMIT):
             return "rate_limited"

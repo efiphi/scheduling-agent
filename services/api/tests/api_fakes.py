@@ -1,7 +1,7 @@
 """In-memory stand-ins for Google, Redis and the database. Synthetic data only."""
 
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -9,7 +9,6 @@ from api.google_login import Identity, LoginError
 from api.sessions import LoginState, Session, SessionData, new_token
 from api.store import (
     DECIDED_RESULT,
-    DEFAULT_SETTINGS,
     Action,
     AdminUser,
     ApproveResult,
@@ -78,6 +77,25 @@ class FakeSessions:
         return len(mine)
 
 
+# The table's server defaults (db.models.Settings), for users the fake never saved settings for.
+DEFAULT_SETTINGS = SchedulingSettings(
+    time_zone="Asia/Jerusalem",
+    work_days=(0, 1, 2, 3, 4),
+    work_start=time(9, 0),
+    work_end=time(18, 0),
+    end_of_workday=time(18, 0),
+    buffer_minutes=15,
+    default_duration_minutes=30,
+)
+
+
+def _effective(a: Action) -> Action:
+    """Like the SQL store: a pending action whose time passed reads as expired (E7)."""
+    if a.status == "pending" and a.expires_at <= datetime.now(UTC):
+        return Action(**{**a.__dict__, "status": "expired"})
+    return a
+
+
 @dataclass
 class FakeStore:
     users: dict[UUID, User] = field(default_factory=dict)
@@ -123,13 +141,12 @@ class FakeStore:
         return self.users.get(user_id)
 
     def actions(self, user_id: UUID, status: str) -> list[Action]:
-        return [
-            a for owner, a in self.actions_by_id.values() if owner == user_id and a.status == status
-        ]
+        mine = [_effective(a) for owner, a in self.actions_by_id.values() if owner == user_id]
+        return [a for a in mine if a.status == status]
 
     def action(self, user_id: UUID, action_id: UUID) -> Action | None:
         owner, found = self.actions_by_id.get(action_id, (None, None))
-        return found if owner == user_id else None
+        return _effective(found) if found is not None and owner == user_id else None
 
     def approve(
         self, user_id: UUID, action_id: UUID, content_hash: str, channel: str = "web"
@@ -154,7 +171,7 @@ class FakeStore:
     def reject(self, user_id: UUID, action_id: UUID) -> bool:
         found = self.action(user_id, action_id)
         if found is None or found.status != "pending":
-            return False
+            return False  # an expired action reads as "expired" here, like in SQL
         self.actions_by_id[action_id] = (
             user_id,
             Action(**{**found.__dict__, "status": "rejected"}),
@@ -166,9 +183,9 @@ class FakeStore:
 
     def history(self, user_id: UUID, limit: int) -> list[HistoryItem]:
         done = [
-            a
+            _effective(a)
             for owner, a in self.actions_by_id.values()
-            if owner == user_id and a.status != "pending"
+            if owner == user_id and _effective(a).status != "pending"
         ]
         return [
             HistoryItem(
@@ -327,6 +344,9 @@ class FakeRedis:
 
     def getdel(self, name: str) -> str | None:
         return self.values.pop(name, None)
+
+    def exists(self, name: str) -> int:
+        return int(name in self.values)
 
     # Counters and a pipeline, for the alert relay's hourly cap. Expiry is not modelled.
     def pipeline(self) -> "FakeRedis":

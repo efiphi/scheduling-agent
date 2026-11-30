@@ -678,6 +678,8 @@ export interface components {
             google_status: "connected" | "expired" | "revoked" | "not_connected";
             /** Is Admin */
             is_admin: boolean;
+            /** Spend Cap Reached */
+            spend_cap_reached: boolean;
             /** Status */
             status: string;
             /** Whatsapp Verified */

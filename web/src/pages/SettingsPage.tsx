@@ -57,11 +57,11 @@ export function SettingsPage() {
           />
         ))}
 
-      <Link to="/settings/security" className="block rounded-xl border border-line bg-surface p-4 font-semibold text-accent">
+      <Link to="/settings/security" className="block rounded-control border border-line bg-surface p-4 font-semibold text-accent">
         אבטחה: השהיית הסוכן, קוד עצירה, חשבונות מחוברים ←
       </Link>
       {account?.isAdmin && (
-        <Link to="/admin/users" className="mt-3 block rounded-xl border border-line bg-surface p-4 font-semibold text-accent">
+        <Link to="/admin/users" className="mt-3 block rounded-control border border-line bg-surface p-4 font-semibold text-accent">
           ניהול משתמשים: הזמנות ומשתמשים ←
         </Link>
       )}
@@ -140,7 +140,7 @@ function SettingsForm({ settings, onDone }: { settings: Settings; onDone: (saved
           <legend className="mb-2 text-ink-soft">ימי עבודה</legend>
           <div className="flex flex-wrap gap-2">
             {DAYS.map((name, day) => (
-              <label key={name} className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-line-strong px-3 has-[:checked]:border-accent has-[:checked]:bg-accent-tint">
+              <label key={name} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-line-strong px-3 has-[:checked]:border-accent has-[:checked]:bg-accent-tint">
                 <input type="checkbox" checked={draft.workDays.includes(day)} onChange={() => toggleDay(day)} className="accent-accent" />
                 {name}
               </label>
@@ -167,7 +167,7 @@ function SettingsForm({ settings, onDone }: { settings: Settings; onDone: (saved
 
         <Labeled label="אזור זמן">
           {(id) => (
-            <select id={id} value={draft.timeZone} onChange={(e) => set("timeZone", e.target.value)} dir="ltr" className="min-h-12 w-full rounded-xl border border-line-strong bg-surface px-3">
+            <select id={id} value={draft.timeZone} onChange={(e) => set("timeZone", e.target.value)} dir="ltr" className="min-h-12 w-full rounded-control border border-line-strong bg-surface px-3">
               {zones.map((z) => (
                 <option key={z} value={z}>
                   {z}
@@ -193,7 +193,7 @@ function SettingsForm({ settings, onDone }: { settings: Settings; onDone: (saved
 function Labeled({ label, hint, children }: { label: string; hint?: string; children: (id: string) => ReactNode }) {
   const id = useId();
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       <label htmlFor={id} className="text-ink-soft">
         {label}
       </label>
@@ -208,7 +208,7 @@ function TimeInput({ label, value, onChange, hint }: { label: string; value: str
     <Labeled label={label} hint={hint}>
       {(id) => (
         <input id={id} type="time" required value={value} onChange={(e) => onChange(e.target.value)} dir="ltr"
-          className="min-h-12 w-full rounded-xl border border-line-strong bg-surface px-3" />
+          className="min-h-12 w-full rounded-control border border-line-strong bg-surface px-3" />
       )}
     </Labeled>
   );
@@ -219,7 +219,7 @@ function NumberInput(props: { label: string; value: number; min: number; max: nu
     <Labeled label={props.label}>
       {(id) => (
         <input id={id} type="number" required inputMode="numeric" min={props.min} max={props.max} step={props.step} value={props.value}
-          onChange={(e) => props.onChange(Number(e.target.value))} dir="ltr" className="min-h-12 w-full rounded-xl border border-line-strong bg-surface px-3" />
+          onChange={(e) => props.onChange(Number(e.target.value))} dir="ltr" className="min-h-12 w-full rounded-control border border-line-strong bg-surface px-3" />
       )}
     </Labeled>
   );

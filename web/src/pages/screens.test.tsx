@@ -92,7 +92,7 @@ describe("contacts", () => {
 
   it("lists contacts waiting for a name first", async () => {
     renderApp("/contacts", source);
-    const items = await screen.findAllByRole("listitem");
+    const items = within(await screen.findByRole("main")).getAllByRole("listitem");
     expect(within(items[0] ?? document.body).getByText("ממתין לשם")).toBeInTheDocument();
   });
 

@@ -5,7 +5,8 @@ import type { IconName } from "../components/ui";
  * come back here once the api serves them; until then a link would only lead to an empty screen.
  */
 export const navItems: readonly { to: string; label: string; icon: IconName }[] = [
-  { to: "/", label: "תור", icon: "queue" },
+  { to: "/", label: "סקירה", icon: "home" },
+  { to: "/queue", label: "תור", icon: "queue" },
   { to: "/history", label: "היסטוריה", icon: "history" },
   { to: "/settings", label: "הגדרות", icon: "settings" },
 ];

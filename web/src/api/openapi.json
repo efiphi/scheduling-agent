@@ -149,6 +149,84 @@
         "title": "BackupNumbersIn",
         "type": "object"
       },
+      "DashboardOut": {
+        "properties": {
+          "approvals_web": {
+            "title": "Approvals Web",
+            "type": "integer"
+          },
+          "approvals_whatsapp": {
+            "title": "Approvals Whatsapp",
+            "type": "integer"
+          },
+          "approved": {
+            "title": "Approved",
+            "type": "integer"
+          },
+          "booked": {
+            "title": "Booked",
+            "type": "integer"
+          },
+          "conversations": {
+            "title": "Conversations",
+            "type": "integer"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "filtered_emails_week": {
+            "title": "Filtered Emails Week",
+            "type": "integer"
+          },
+          "median_minutes_to_approve": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Minutes To Approve"
+          },
+          "proposals": {
+            "title": "Proposals",
+            "type": "integer"
+          },
+          "security": {
+            "items": {
+              "$ref": "#/components/schemas/SecurityGroupOut"
+            },
+            "title": "Security",
+            "type": "array"
+          },
+          "security_total": {
+            "title": "Security Total",
+            "type": "integer"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "waiting",
+          "conversations",
+          "proposals",
+          "approved",
+          "booked",
+          "approvals_web",
+          "approvals_whatsapp",
+          "median_minutes_to_approve",
+          "security",
+          "security_total",
+          "filtered_emails_week"
+        ],
+        "title": "DashboardOut",
+        "type": "object"
+      },
       "Done": {
         "properties": {
           "status": {
@@ -561,6 +639,32 @@
           "threat"
         ],
         "title": "RefusalOut",
+        "type": "object"
+      },
+      "SecurityGroupOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "threats": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Threats",
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "count",
+          "threats"
+        ],
+        "title": "SecurityGroupOut",
         "type": "object"
       },
       "SecurityOut": {
@@ -1548,6 +1652,64 @@
           }
         },
         "summary": "Logout"
+      }
+    },
+    "/dashboard": {
+      "get": {
+        "operationId": "get_dashboard_dashboard_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 90,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sa_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sa Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Dashboard"
       }
     },
     "/healthz": {

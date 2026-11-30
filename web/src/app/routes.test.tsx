@@ -6,9 +6,9 @@ import { notConnectedSource } from "../data/source";
 import { renderApp } from "../test/render";
 
 describe("app shell", () => {
-  it("opens on the approval queue", async () => {
+  it("opens on the overview", async () => {
     renderApp("/", notConnectedSource);
-    expect(await screen.findByRole("heading", { name: "תור אישורים" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "סקירה" })).toBeInTheDocument();
   });
 
   it("navigates between the main screens from the bottom nav", async () => {
@@ -23,6 +23,7 @@ describe("app shell", () => {
       ["היסטוריה", "היסטוריה"],
       ["הגדרות", "הגדרות"],
       ["תור", "תור אישורים"],
+      ["סקירה", "סקירה"],
     ] as const) {
       await user.click(within(nav).getByRole("link", { name: link }));
       expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();

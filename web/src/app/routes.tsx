@@ -10,6 +10,7 @@ import { InvitePage } from "../pages/InvitePage";
 import { LoginPage } from "../pages/LoginPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { OnboardingPage } from "../pages/OnboardingPage";
+import { DashboardPage } from "../pages/DashboardPage";
 import { QueuePage } from "../pages/QueuePage";
 import { SecurityPage } from "../pages/SecurityPage";
 import { SettingsPage } from "../pages/SettingsPage";
@@ -38,7 +39,12 @@ export function createRoutes(source: DataSource): RouteObject[] {
     loader: () => source.getAccount(),
     hydrateFallbackElement: <p className="p-4 text-muted">טוען…</p>,
     children: [
-      { path: "/", element: <QueuePage />, loader: () => source.listPendingActions() },
+      {
+        path: "/",
+        element: <DashboardPage />,
+        loader: async () => ({ dashboard: await source.getDashboard(), history: await source.listHistory() }),
+      },
+      { path: "/queue", element: <QueuePage />, loader: () => source.listPendingActions() },
       {
         path: "/actions/:id",
         element: <ActionDetailsPage />,

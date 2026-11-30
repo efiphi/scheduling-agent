@@ -431,6 +431,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["get_settings_settings_get"];
+        /**
+         * Put Settings
+         * @description Only the signed-in owner, with a CSRF token, changes settings (invariant 9, T4).
+         */
+        put: operations["put_settings_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/whatsapp/verify": {
         parameters: {
             query?: never;
@@ -703,6 +724,44 @@ export interface components {
             stop_code_set: boolean;
             /** Whatsapp Verified */
             whatsapp_verified: boolean;
+        };
+        /** SettingsIn */
+        SettingsIn: {
+            /** Buffer Minutes */
+            buffer_minutes: number;
+            /** Default Duration Minutes */
+            default_duration_minutes: number;
+            /** End Of Workday */
+            end_of_workday: string;
+            /** Time Zone */
+            time_zone: string;
+            /** Work Days */
+            work_days: number[];
+            /** Work End */
+            work_end: string;
+            /** Work Start */
+            work_start: string;
+        };
+        /** SettingsOut */
+        SettingsOut: {
+            /** Buffer Minutes */
+            buffer_minutes: number;
+            /** Default Duration Minutes */
+            default_duration_minutes: number;
+            /** End Of Workday */
+            end_of_workday: string;
+            /** Time Zone */
+            time_zone: string;
+            /** Updated At */
+            updated_at: string | null;
+            /** Updated Via */
+            updated_via: string | null;
+            /** Work Days */
+            work_days: number[];
+            /** Work End */
+            work_end: string;
+            /** Work Start */
+            work_start: string;
         };
         /** SlotOut */
         SlotOut: {
@@ -1557,6 +1616,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Done"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_settings_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                sa_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_settings_settings_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-csrf-token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                sa_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsOut"];
                 };
             };
             /** @description Validation Error */

@@ -1,7 +1,7 @@
 import { redirect } from "react-router";
 
 import type { components } from "../api/schema";
-import type { Account, ConnectionStatus, HistoryEntry, Invite, ManagedUser } from "../domain/account";
+import type { Account, ConnectionStatus, HistoryEntry, Invite, ManagedUser, SaveSettingsResult, Settings } from "../domain/account";
 import type { PendingAction, Refusal } from "../domain/actions";
 import type { AgentQuestion, DataSource, DecisionResult, InviteResult, SecurityStatus, WhatsAppVerification } from "./source";
 
@@ -19,6 +19,8 @@ type AdminUserOut = components["schemas"]["AdminUserOut"];
 type InviteCheckOut = components["schemas"]["InviteCheckOut"];
 type LoginUrlOut = components["schemas"]["LoginUrlOut"];
 type HistoryOut = components["schemas"]["HistoryOut"];
+type SettingsOut = components["schemas"]["SettingsOut"];
+type SettingsIn = components["schemas"]["SettingsIn"];
 
 const historyStatus: Record<string, string> = {
   executed: "בוצע",
@@ -58,6 +60,32 @@ function isRefusal(value: unknown): value is Refusal {
   if (typeof value !== "object" || value === null) return false;
   const r = value as Record<string, unknown>;
   return ["code", "title", "detail", "rule"].every((k) => typeof r[k] === "string");
+}
+
+export function toSettings(s: SettingsOut): Settings {
+  return {
+    timeZone: s.time_zone,
+    workDays: s.work_days,
+    workStart: s.work_start,
+    workEnd: s.work_end,
+    endOfWorkday: s.end_of_workday,
+    bufferMinutes: s.buffer_minutes,
+    defaultDurationMinutes: s.default_duration_minutes,
+    updatedAt: s.updated_at ?? undefined,
+    updatedVia: s.updated_via ? (s.updated_via.startsWith("whatsapp") ? "whatsapp" : s.updated_via === "email" ? "email" : "web") : undefined,
+  };
+}
+
+function fromSettings(s: Settings): SettingsIn {
+  return {
+    time_zone: s.timeZone,
+    work_days: s.workDays,
+    work_start: s.workStart,
+    work_end: s.workEnd,
+    end_of_workday: s.endOfWorkday,
+    buffer_minutes: s.bufferMinutes,
+    default_duration_minutes: s.defaultDurationMinutes,
+  };
 }
 
 const BASE = "/api";
@@ -225,7 +253,13 @@ export function createHttpSource(fetchCsrf: () => Promise<string> = defaultCsrf)
     // Not in the API yet in the MVP: empty screens until their endpoints exist.
     listHistory: async () => (await getJson<HistoryOut[]>("/history")).map(toHistoryEntry),
     listContacts: () => Promise.resolve([]),
-    getSettings: () => Promise.resolve(null),
+    getSettings: async () => toSettings(await getJson<SettingsOut>("/settings")),
+    saveSettings: async (settings): Promise<SaveSettingsResult> => {
+      const response = await send("PUT", "/settings", fromSettings(settings));
+      if (response.ok) return { ok: true, settings: toSettings((await response.json()) as SettingsOut) };
+      const failed = await failure(response);
+      return { ok: false, reason: failed.ok ? "" : failed.reason };
+    },
     getSummary: () => Promise.resolve(null),
     // MVP: poll for new actions instead of Server-Sent Events (docs/04-web-app.md, decision
     // recorded there). A card that appears is announced as "created".

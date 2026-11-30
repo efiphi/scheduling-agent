@@ -12,6 +12,7 @@ from api.store import (
     Action,
     AdminUser,
     ApproveResult,
+    Dashboard,
     HistoryItem,
     Invite,
     Question,
@@ -106,6 +107,7 @@ class FakeStore:
     numbers: dict[UUID, str] = field(default_factory=dict)
     backups: dict[UUID, list[str]] = field(default_factory=dict)
     saved_settings: dict[UUID, SchedulingSettings] = field(default_factory=dict)
+    dashboard_events: dict[str, int] = field(default_factory=dict)
     stop_hashes: dict[UUID, str] = field(default_factory=dict)
     paused: list[tuple[UUID, str]] = field(default_factory=list)
     events: list[tuple[UUID | None, str]] = field(default_factory=list)
@@ -229,6 +231,23 @@ class FakeStore:
             return False
         self.numbers[user_id] = number
         return True
+
+    def dashboard(self, user_id: UUID, since: datetime) -> Dashboard:
+        mine = [_effective(a) for owner, a in self.actions_by_id.values() if owner == user_id]
+        return Dashboard(
+            waiting=sum(a.status == "pending" for a in mine),
+            conversations=0,
+            proposals=sum(a.kind == "reply_with_slots" for a in mine),
+            approved=len([a for a in mine if a.action_id in self.approvals]),
+            booked=0,
+            approvals_by_channel={
+                c: sum(1 for a in mine if self.channels.get(a.action_id) == c)
+                for c in set(self.channels.values())
+            },
+            median_minutes_to_approve=None,
+            security_events=dict(self.dashboard_events),
+            filtered_emails_week=0,
+        )
 
     def settings(self, user_id: UUID) -> SchedulingSettings:
         return self.saved_settings.get(user_id, DEFAULT_SETTINGS)

@@ -3,6 +3,7 @@ import { redirect } from "react-router";
 import type { components } from "../api/schema";
 import type { Account, ConnectionStatus, HistoryEntry, Invite, ManagedUser, SaveSettingsResult, Settings } from "../domain/account";
 import type { PendingAction, Refusal } from "../domain/actions";
+import type { Dashboard } from "../domain/dashboard";
 import type { AgentQuestion, DataSource, DecisionResult, InviteResult, SecurityStatus, WhatsAppVerification } from "./source";
 
 // The real API (services/api), reached at /api through the Vite dev proxy or nginx, so the
@@ -20,6 +21,7 @@ type InviteCheckOut = components["schemas"]["InviteCheckOut"];
 type LoginUrlOut = components["schemas"]["LoginUrlOut"];
 type HistoryOut = components["schemas"]["HistoryOut"];
 type SettingsOut = components["schemas"]["SettingsOut"];
+type DashboardOut = components["schemas"]["DashboardOut"];
 type SettingsIn = components["schemas"]["SettingsIn"];
 
 const historyStatus: Record<string, string> = {
@@ -253,6 +255,23 @@ export function createHttpSource(fetchCsrf: () => Promise<string> = defaultCsrf)
     // Not in the API yet in the MVP: empty screens until their endpoints exist.
     listHistory: async () => (await getJson<HistoryOut[]>("/history")).map(toHistoryEntry),
     listContacts: () => Promise.resolve([]),
+    getDashboard: async (): Promise<Dashboard> => {
+      const d = await getJson<DashboardOut>("/dashboard?days=30");
+      return {
+        days: d.days,
+        waiting: d.waiting,
+        conversations: d.conversations,
+        proposals: d.proposals,
+        approved: d.approved,
+        booked: d.booked,
+        approvalsWeb: d.approvals_web,
+        approvalsWhatsapp: d.approvals_whatsapp,
+        medianMinutesToApprove: d.median_minutes_to_approve ?? null,
+        security: d.security,
+        securityTotal: d.security_total,
+        filteredEmailsWeek: d.filtered_emails_week,
+      };
+    },
     getSettings: async () => toSettings(await getJson<SettingsOut>("/settings")),
     saveSettings: async (settings): Promise<SaveSettingsResult> => {
       const response = await send("PUT", "/settings", fromSettings(settings));

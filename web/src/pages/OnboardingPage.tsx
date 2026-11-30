@@ -54,7 +54,7 @@ export function OnboardingPage() {
             מעכשיו הסוכן קורא את המייל פעם בדקה. כשמגיעה בקשה לפגישה, הוא מציע מועדים מהיומן ושולח לך כרטיס לאישור, כאן ובווטסאפ.
             שום דבר לא נשלח בלי האישור שלך.
           </p>
-          <Link to="/" className={buttonClass.primary}>
+          <Link to="/queue" className={buttonClass.primary}>
             לתור האישורים
           </Link>
         </div>

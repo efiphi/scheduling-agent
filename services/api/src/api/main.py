@@ -14,7 +14,7 @@ import secrets
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from datetime import time as dt_time
 from typing import Annotated, Any, Literal
 from urllib.parse import urlencode
@@ -26,6 +26,7 @@ from fastapi.responses import PlainTextResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field, SecretStr
 from redis import Redis
 
+from api.dashboard import DashboardOut, dashboard_out
 from api.google_login import GoogleLogin, LoginError
 from api.invites import (
     INVITE_LIFETIME,
@@ -537,6 +538,13 @@ def create_app(deps: Deps | None = None) -> FastAPI:
             )
             for i in items
         ]
+
+    # --- Home screen (UC-A3) -----------------------------------------------------------
+
+    @app.get("/dashboard")
+    def get_dashboard(session: Auth, days: int = Query(default=30, ge=1, le=90)) -> DashboardOut:
+        since = datetime.now(UTC) - timedelta(days=days)
+        return dashboard_out(d.store.dashboard(session.data.user_id, since), days)
 
     # --- Settings (UC-A5) --------------------------------------------------------------
 

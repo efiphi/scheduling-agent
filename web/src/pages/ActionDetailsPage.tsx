@@ -72,7 +72,7 @@ export function ActionDetailsPage() {
 
 function BackLink() {
   return (
-    <Link to="/" className={`${buttonClass.secondary} min-h-11 self-start rounded-full px-4 text-sm`}>
+    <Link to="/queue" className={`${buttonClass.secondary} min-h-11 self-start rounded-full px-4 text-sm`}>
       <Icon name="back" className="size-4" />
       חזרה לתור
     </Link>

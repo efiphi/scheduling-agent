@@ -43,7 +43,7 @@ def test_t4_settings_need_a_session(s: Setup) -> None:  # noqa: F811
 
 def test_impossible_settings_are_refused(s: Setup) -> None:  # noqa: F811
     csrf = s.log_in()
-    bad = [
+    bad: list[dict[str, Any]] = [
         {"time_zone": "Mars/Olympus"},
         {"work_days": []},
         {"work_days": [7]},

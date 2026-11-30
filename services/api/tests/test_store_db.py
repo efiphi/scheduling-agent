@@ -134,3 +134,18 @@ def test_find_user_and_profile(api: Engine, two_users: tuple[UUID, UUID]) -> Non
     assert store.find_user(f"USER-{a}@example.com") == a
     user = store.user(a)
     assert user is not None and user.status == "active"
+
+
+def test_history_as_the_api_role(api: Engine, owner: Engine, two_users: tuple[UUID, UUID]) -> None:
+    a, b = two_users
+    approved, rejected = add_action(owner, a), add_action(owner, a)
+    add_action(owner, a)  # pending: not history
+    others = add_action(owner, b)
+    store = SqlApiStore(api)
+    store.approve(a, approved, HASH, channel="whatsapp")
+    store.reject(a, rejected)
+    store.reject(b, others)
+    items = {i.action_id: i for i in store.history(a, 50)}
+    assert set(items) == {approved, rejected}  # never user B's (T13)
+    assert (items[approved].status, items[approved].channel) == ("approved", "whatsapp")
+    assert (items[rejected].status, items[rejected].channel) == ("rejected", None)

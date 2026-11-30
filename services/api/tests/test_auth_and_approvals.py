@@ -242,3 +242,30 @@ def test_t19_every_response_carries_the_security_headers(s: Setup) -> None:
         assert directive in policy
     assert headers["cross-origin-resource-policy"] == "same-origin"
     assert "camera=()" in headers["permissions-policy"]
+
+
+# --- History (UC-A3) ----------------------------------------------------------------------
+
+
+def test_history_lists_decided_actions_with_their_channel(s: Setup) -> None:
+    csrf = s.log_in()
+    approved = s.store.add_action(s.user)
+    rejected = s.store.add_action(s.user)
+    s.store.add_action(s.user)  # still pending: not history
+    s.client.post(
+        f"/actions/{approved}/approve", json={"content_hash": HASH}, headers={"X-CSRF-Token": csrf}
+    )
+    s.client.post(f"/actions/{rejected}/reject", headers={"X-CSRF-Token": csrf})
+    rows = {r["action_id"]: r for r in s.client.get("/history").json()}
+    assert set(rows) == {str(approved), str(rejected)}
+    assert (rows[str(approved)]["status"], rows[str(approved)]["channel"]) == ("approved", "web")
+    assert (rows[str(rejected)]["status"], rows[str(rejected)]["channel"]) == ("rejected", None)
+    assert rows[str(approved)]["subject"] == "Re: Call?"
+
+
+def test_t13_history_shows_only_your_own_actions(s: Setup) -> None:
+    s.log_in()
+    other = s.store.add_user("other@example.com")
+    theirs = s.store.add_action(other)
+    s.store.reject(other, theirs)
+    assert s.client.get("/history").json() == []

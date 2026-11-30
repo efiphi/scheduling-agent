@@ -1,7 +1,7 @@
 import { redirect } from "react-router";
 
 import type { components } from "../api/schema";
-import type { Account, ConnectionStatus, Invite, ManagedUser } from "../domain/account";
+import type { Account, ConnectionStatus, HistoryEntry, Invite, ManagedUser } from "../domain/account";
 import type { PendingAction } from "../domain/actions";
 import type { AgentQuestion, DataSource, DecisionResult, InviteResult, SecurityStatus, WhatsAppVerification } from "./source";
 
@@ -18,6 +18,29 @@ type InviteCreatedOut = components["schemas"]["InviteCreatedOut"];
 type AdminUserOut = components["schemas"]["AdminUserOut"];
 type InviteCheckOut = components["schemas"]["InviteCheckOut"];
 type LoginUrlOut = components["schemas"]["LoginUrlOut"];
+type HistoryOut = components["schemas"]["HistoryOut"];
+
+const historyStatus: Record<string, string> = {
+  executed: "בוצע",
+  approved: "אושר, ממתין לביצוע",
+  rejected: "נדחה",
+  expired: "פג בלי החלטה",
+  failed: "נכשל",
+};
+
+/** One decided action as the history screen shows it. Subject and sender are untrusted text (T19). */
+export function toHistoryEntry(h: HistoryOut): HistoryEntry {
+  const what = h.subject || (h.to.length > 0 ? h.to.join(", ") : "");
+  return {
+    id: h.action_id,
+    at: h.at,
+    kind: h.kind as HistoryEntry["kind"],
+    summary: `${historyStatus[h.status] ?? h.status}${what ? `: ${what}` : ""}`,
+    decidedBy: h.channel ? "אתה" : undefined,
+    channel: h.channel?.startsWith("whatsapp") ? "whatsapp" : h.channel === "email" ? "email" : "web",
+    contactName: h.incoming_sender ?? undefined,
+  };
+}
 
 const BASE = "/api";
 const POLL_MS = 15_000;
@@ -186,7 +209,7 @@ export function createHttpSource(fetchCsrf: () => Promise<string> = defaultCsrf)
         google: connection(u.google_status),
       })),
     // Not in the API yet in the MVP: empty screens until their endpoints exist.
-    listHistory: () => Promise.resolve([]),
+    listHistory: async () => (await getJson<HistoryOut[]>("/history")).map(toHistoryEntry),
     listContacts: () => Promise.resolve([]),
     getSettings: () => Promise.resolve(null),
     getSummary: () => Promise.resolve(null),

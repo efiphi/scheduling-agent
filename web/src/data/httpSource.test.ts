@@ -64,3 +64,21 @@ describe("HTTP data source", () => {
     await expect(createHttpSource().listPendingActions()).rejects.toMatchObject({ status: 302 });
   });
 });
+
+describe("history", () => {
+  it("turns a decided action into a history line, keeping outside text as text", async () => {
+    const { toHistoryEntry } = await import("./httpSource");
+    const entry = toHistoryEntry({
+      action_id: "a1",
+      kind: "reply_with_slots",
+      status: "executed",
+      at: "2026-11-30T10:00:00Z",
+      subject: "Re: <b>Quick sync</b>",
+      to: ["dana@example.org"],
+      incoming_sender: "Dana <dana@example.org>",
+      channel: "whatsapp_command",
+    });
+    expect(entry).toMatchObject({ summary: "בוצע: Re: <b>Quick sync</b>", channel: "whatsapp", decidedBy: "אתה" });
+    expect(toHistoryEntry({ ...{ action_id: "a2", kind: "reply_with_slots", status: "expired", at: "x", subject: "", to: [], incoming_sender: null, channel: null } }).decidedBy).toBeUndefined();
+  });
+});

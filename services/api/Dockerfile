@@ -45,10 +45,10 @@ FROM python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf107
 # libraries (urllib3, msgpack, ...) were the only HIGH findings in Trivy's first scan.
 RUN rm -rf /usr/local/lib/python3.13/site-packages/pip /usr/local/lib/python3.13/site-packages/pip-*.dist-info /usr/local/bin/pip*
 
-# Security fixes Debian published after this base image was built (Trivy, 17.11). Pinned, so a
+# Security fixes Debian published after this base image was built (Trivy, 17.11 and 30.11). Pinned, so a
 # rebuild installs the same thing. Remove when the base image includes them.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \
+    && apt-get install -y --no-install-recommends --only-upgrade zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 libzstd1=1.5.7+dfsg-1+deb13u1 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --system --gid 10001 app \

@@ -2,12 +2,14 @@
 
 import json
 from collections.abc import Iterator
+from dataclasses import replace
+from datetime import time
 from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import Engine, text
 
-from api.store import ApproveResult, SqlApiStore
+from api.store import DEFAULT_SETTINGS, ApproveResult, SqlApiStore
 
 pytestmark = pytest.mark.db
 
@@ -149,3 +151,32 @@ def test_history_as_the_api_role(api: Engine, owner: Engine, two_users: tuple[UU
     assert set(items) == {approved, rejected}  # never user B's (T13)
     assert (items[approved].status, items[approved].channel) == ("approved", "whatsapp")
     assert (items[rejected].status, items[rejected].channel) == ("rejected", None)
+
+
+def test_settings_update_is_audited_and_isolated_per_user(
+    api: Engine, owner: Engine, two_users: tuple[UUID, UUID]
+) -> None:
+    a, b = two_users
+    store = SqlApiStore(api)
+    assert store.settings(a) == DEFAULT_SETTINGS  # no row yet
+    wanted = replace(DEFAULT_SETTINGS, end_of_workday=time(21, 0), buffer_minutes=10)
+    saved = store.update_settings(a, wanted, via="web")
+    assert saved.end_of_workday == time(21, 0) and saved.updated_via == "web"
+    # Saving the same values again changes nothing and writes no second audit row.
+    store.update_settings(a, wanted, via="web")
+    # The other user's settings are untouched (T13).
+    assert store.settings(b).end_of_workday == time(18, 0)
+    with owner.begin() as conn:
+        rows = (
+            conn.execute(
+                text(
+                    "SELECT details FROM app.audit_log"
+                    " WHERE user_id = :u AND action = 'settings_changed'"
+                ),
+                {"u": a},
+            )
+            .scalars()
+            .all()
+        )
+    assert len(rows) == 1
+    assert rows[0]["changed"] == {"end_of_workday": "21:00", "buffer_minutes": 10}

@@ -78,6 +78,18 @@ class AdminUser:
 
 
 @dataclass(frozen=True)
+class HistoryItem:
+    """A decided action: what it was, how it ended, when, and the approval's channel."""
+
+    action_id: UUID
+    kind: str
+    status: str
+    at: datetime
+    payload: dict[str, Any]
+    channel: str | None
+
+
+@dataclass(frozen=True)
 class Question:
     question_id: UUID
     question: str
@@ -102,6 +114,10 @@ class ApiStore(Protocol):
     def reject(self, user_id: UUID, action_id: UUID) -> bool: ...
 
     def questions(self, user_id: UUID) -> list[Question]: ...
+
+    def history(self, user_id: UUID, limit: int) -> list[HistoryItem]:
+        """Actions that are no longer pending, newest first (UC-A3)."""
+        ...
 
     def dismiss_question(self, user_id: UUID, question_id: UUID) -> bool: ...
 
@@ -511,3 +527,20 @@ class SqlApiStore:
             set_user_context(conn, user_id)
             found = conn.execute(text("SELECT app.google_status()")).scalar_one()
         return cast(GoogleStatus, str(found))
+
+    def history(self, user_id: UUID, limit: int) -> list[HistoryItem]:
+        with self._engine.begin() as conn:
+            set_user_context(conn, user_id)
+            rows = conn.execute(
+                text(
+                    "SELECT a.action_id, a.kind, a.status,"
+                    " coalesce(a.executed_at, a.decided_at, a.expires_at), a.payload, p.channel"
+                    " FROM app.pending_actions AS a"
+                    " LEFT JOIN app.approvals AS p"
+                    " ON p.user_id = a.user_id AND p.action_id = a.action_id"
+                    " WHERE a.user_id = :u AND a.status <> 'pending'"
+                    " ORDER BY 4 DESC LIMIT :n"
+                ),
+                {"u": user_id, "n": limit},
+            ).all()
+        return [HistoryItem(UUID(str(r[0])), r[1], r[2], r[3], dict(r[4]), r[5]) for r in rows]

@@ -87,6 +87,20 @@ class Me(BaseModel):
     csrf_token: str
 
 
+class HistoryOut(BaseModel):
+    """One decided action. Subject and sender came from outside: text only (T19)."""
+
+    action_id: UUID
+    kind: str
+    status: str
+    at: datetime
+    subject: str
+    to: list[str]
+    incoming_sender: str | None
+    # web | whatsapp | whatsapp_command | email; None when nobody approved (rejected, expired)
+    channel: str | None
+
+
 class InviteCheckOut(BaseModel):
     # Masked: whoever holds the link learns which account to use, not the full address.
     email_hint: str
@@ -406,6 +420,24 @@ def create_app(deps: Deps | None = None) -> FastAPI:
         if not d.store.reject(session.data.user_id, action_id):
             raise HTTPException(status_code=404, detail="not found or not pending")
         return Done(status="rejected")
+
+    @app.get("/history")
+    def history(session: Auth, limit: int = Query(default=100, ge=1, le=500)) -> list[HistoryOut]:
+        """UC-A3: what the agent did, how each action ended, and from which channel."""
+        items = d.store.history(session.data.user_id, limit)
+        return [
+            HistoryOut(
+                action_id=i.action_id,
+                kind=i.kind,
+                status=i.status,
+                at=i.at,
+                subject=str(i.payload.get("subject", "")),
+                to=list(i.payload.get("to", [])),
+                incoming_sender=(i.payload.get("incoming") or {}).get("sender"),
+                channel=i.channel,
+            )
+            for i in items
+        ]
 
     # --- Questions from the agent -------------------------------------------------------
 

@@ -2,7 +2,7 @@ import { redirect } from "react-router";
 
 import type { components } from "../api/schema";
 import type { Account, ConnectionStatus, HistoryEntry, Invite, ManagedUser } from "../domain/account";
-import type { PendingAction } from "../domain/actions";
+import type { PendingAction, Refusal } from "../domain/actions";
 import type { AgentQuestion, DataSource, DecisionResult, InviteResult, SecurityStatus, WhatsAppVerification } from "./source";
 
 // The real API (services/api), reached at /api through the Vite dev proxy or nginx, so the
@@ -39,7 +39,25 @@ export function toHistoryEntry(h: HistoryOut): HistoryEntry {
     decidedBy: h.channel ? "אתה" : undefined,
     channel: h.channel?.startsWith("whatsapp") ? "whatsapp" : h.channel === "email" ? "email" : "web",
     contactName: h.incoming_sender ?? undefined,
+    refusal: h.refusal ?? undefined,
   };
+}
+
+/**
+ * A refused request. The api sends either a plain code or a full explanation
+ * ({code, title, detail, rule, threat}); both become a reason, the latter also a refusal.
+ */
+export async function failure(response: Response): Promise<DecisionResult> {
+  const detail = await response.json().then((j: { detail?: unknown }) => j.detail, () => undefined);
+  if (typeof detail === "string") return { ok: false, reason: detail };
+  if (isRefusal(detail)) return { ok: false, reason: detail.code, refusal: detail };
+  return { ok: false, reason: String(response.status) };
+}
+
+function isRefusal(value: unknown): value is Refusal {
+  if (typeof value !== "object" || value === null) return false;
+  const r = value as Record<string, unknown>;
+  return ["code", "title", "detail", "rule"].every((k) => typeof r[k] === "string");
 }
 
 const BASE = "/api";
@@ -110,9 +128,7 @@ export function createHttpSource(fetchCsrf: () => Promise<string> = defaultCsrf)
   }
 
   async function result(response: Response): Promise<DecisionResult> {
-    if (response.ok) return { ok: true };
-    const detail = await response.json().then((j: { detail?: unknown }) => j.detail, () => undefined);
-    return { ok: false, reason: typeof detail === "string" ? detail : String(response.status) };
+    return response.ok ? { ok: true } : failure(response);
   }
 
   async function post(path: string, body?: unknown): Promise<DecisionResult> {
@@ -123,9 +139,7 @@ export function createHttpSource(fetchCsrf: () => Promise<string> = defaultCsrf)
       headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    if (response.ok) return { ok: true };
-    const detail = await response.json().then((j: { detail?: unknown }) => j.detail, () => undefined);
-    return { ok: false, reason: typeof detail === "string" ? detail : String(response.status) };
+    return response.ok ? { ok: true } : failure(response);
   }
 
   return {

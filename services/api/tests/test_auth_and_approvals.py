@@ -188,7 +188,7 @@ def test_t3_approval_for_different_content_is_refused(s: Setup) -> None:
         json={"content_hash": "sha256:" + "b" * 64},
         headers={"X-CSRF-Token": csrf},
     )
-    assert response.status_code == 409 and response.json()["detail"] == "hash_mismatch"
+    assert response.status_code == 409 and response.json()["detail"]["code"] == "hash_mismatch"
 
 
 def test_e7_an_expired_action_cannot_be_approved(s: Setup) -> None:
@@ -197,7 +197,7 @@ def test_e7_an_expired_action_cannot_be_approved(s: Setup) -> None:
     response = s.client.post(
         f"/actions/{action}/approve", json={"content_hash": HASH}, headers={"X-CSRF-Token": csrf}
     )
-    assert response.status_code == 409 and response.json()["detail"] == "expired"
+    assert response.status_code == 409 and response.json()["detail"]["code"] == "expired"
 
 
 def test_t13_another_users_action_looks_like_it_does_not_exist(s: Setup) -> None:
@@ -229,10 +229,23 @@ def test_reject(s: Setup) -> None:
         s.client.post(f"/actions/{action}/reject", headers={"X-CSRF-Token": csrf}).status_code
         == 200
     )
-    assert (
-        s.client.post(f"/actions/{action}/reject", headers={"X-CSRF-Token": csrf}).status_code
-        == 404
+    again = s.client.post(f"/actions/{action}/reject", headers={"X-CSRF-Token": csrf})
+    # A second decision says how the first one ended, not just "no" (E13).
+    assert again.status_code == 409 and again.json()["detail"]["code"] == "already_rejected"
+
+
+def test_e13_every_refusal_explains_itself_and_names_its_rule(s: Setup) -> None:
+    csrf = s.log_in()
+    action = s.store.add_action(s.user)
+    s.client.post(
+        f"/actions/{action}/approve", json={"content_hash": HASH}, headers={"X-CSRF-Token": csrf}
     )
+    again = s.client.post(
+        f"/actions/{action}/approve", json={"content_hash": HASH}, headers={"X-CSRF-Token": csrf}
+    )
+    detail = again.json()["detail"]
+    assert again.status_code == 409 and detail["code"] == "already_approved"
+    assert detail["title"] and detail["detail"] and detail["rule"] and detail["threat"] == "E8"
 
 
 def test_t19_every_response_carries_the_security_headers(s: Setup) -> None:

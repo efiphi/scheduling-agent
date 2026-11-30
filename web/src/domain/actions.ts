@@ -82,3 +82,13 @@ export const actionKindLabel: Record<ActionKind, string> = {
 export function byExpiry(a: PendingAction, b: PendingAction): number {
   return Date.parse(a.expiresAt) - Date.parse(b.expiresAt);
 }
+
+/** Why the server refused, from its fixed catalog (shared/refusals.py, E13). */
+export interface Refusal {
+  code: string;
+  title: string;
+  detail: string;
+  rule: string;
+  /** The threat or failure ID in docs/02-threat-model.md, e.g. "E7". */
+  threat: string | null;
+}

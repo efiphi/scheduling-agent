@@ -3,9 +3,9 @@ import { Link } from "react-router";
 
 import { useDataSource } from "../data/context";
 
-import { actionKindLabel, type IncomingEmail, type PendingAction } from "../domain/actions";
+import { actionKindLabel, type IncomingEmail, type PendingAction, type Refusal } from "../domain/actions";
 import { formatDateTime } from "../lib/time";
-import { Icon, IconTile, PendingButton, type IconName } from "./ui";
+import { Icon, IconTile, PendingButton, RefusalNotice, type IconName } from "./ui";
 import { buttonClass } from "./styles";
 import { SlotTime } from "./SlotTime";
 
@@ -173,11 +173,13 @@ function IncomingEmailDetails({ email }: { email: IncomingEmail }) {
   );
 }
 
-const decisionErrors: Record<string, string> = {
-  hash_mismatch: "התוכן השתנה מאז שהוצג. רעננו את הדף.",
-  expired: "הפעולה פגה.",
-  not_pending: "הפעולה כבר טופלה.",
-  "the agent is paused": "הסוכן מושהה.",
+
+const unexplained: Refusal = {
+  code: "unknown",
+  title: "ההחלטה לא נקלטה",
+  detail: "משהו השתבש בדרך לשרת, ושום דבר לא נשלח. רעננו ונסו שוב.",
+  rule: "בלי תשובה ברורה מהשרת, שום דבר לא נחשב מאושר.",
+  threat: null,
 };
 
 // Approve sends the content hash of exactly this card: the server refuses if the content
@@ -191,24 +193,21 @@ function ActionButtons({
 }) {
   const source = useDataSource();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const [refusal, setRefusal] = useState<Refusal>();
 
   async function decide(decision: "approved" | "rejected") {
     setBusy(true);
-    setError(undefined);
+    setRefusal(undefined);
     const result = decision === "approved" ? await source.approve(action.id, action.contentHash) : await source.reject(action.id);
     setBusy(false);
     if (result.ok) onDecided?.(action.id, decision);
-    else setError(decisionErrors[result.reason] ?? "הפעולה נכשלה. נסו שוב.");
+    // The server explains every refusal (E13); anything else gets an honest generic one.
+    else setRefusal(result.refusal ?? unexplained);
   }
 
   return (
     <>
-      {error && (
-        <p role="alert" className="rounded-xl bg-danger-bg px-3 py-2 text-sm text-danger">
-          {error}
-        </p>
-      )}
+      {refusal && <RefusalNotice refusal={refusal} compact />}
       <div className="flex gap-2">
         <button type="button" disabled={busy} onClick={() => void decide("approved")} className={`${buttonClass.primary} flex-[2] px-3`}>
           אשר

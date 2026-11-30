@@ -1,7 +1,7 @@
 // Types for the screens other than the approval queue (docs/04-web-app.md, "other screens").
 // In Layer 1 these are replaced by types generated from the API's OpenAPI schema.
 
-import type { ActionKind, Channel } from "./actions";
+import type { ActionKind, Channel, Refusal } from "./actions";
 
 export interface HistoryEntry {
   id: string;
@@ -14,6 +14,8 @@ export interface HistoryEntry {
   decidedBy?: string;
   channel: Channel;
   contactName?: string;
+  /** For a failed or expired action: why it did not go out, and the rule behind it. */
+  refusal?: Refusal;
 }
 
 export interface Contact {

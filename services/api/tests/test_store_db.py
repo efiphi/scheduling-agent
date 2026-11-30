@@ -58,7 +58,7 @@ def test_approve_records_a_single_use_approval(
     action = add_action(owner, a)
     store = SqlApiStore(api)
     assert store.approve(a, action, HASH) is ApproveResult.APPROVED
-    assert store.approve(a, action, HASH) is ApproveResult.NOT_PENDING
+    assert store.approve(a, action, HASH) is ApproveResult.ALREADY_APPROVED
     with owner.begin() as conn:
         approvals = conn.execute(
             text("SELECT content_hash, channel FROM app.approvals WHERE action_id = :a"),

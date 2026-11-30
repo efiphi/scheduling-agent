@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from api.google_login import Identity, LoginError
 from api.sessions import LoginState, Session, SessionData, new_token
-from api.store import Action, AdminUser, ApproveResult, Invite, Question, User
+from api.store import Action, AdminUser, ApproveResult, HistoryItem, Invite, Question, User
 
 USER_EMAIL = "demo-user@example.com"
 HASH = "sha256:" + "a" * 64
@@ -151,6 +151,24 @@ class FakeStore:
 
     def questions(self, user_id: UUID) -> list[Question]:
         return []
+
+    def history(self, user_id: UUID, limit: int) -> list[HistoryItem]:
+        done = [
+            a
+            for owner, a in self.actions_by_id.values()
+            if owner == user_id and a.status != "pending"
+        ]
+        return [
+            HistoryItem(
+                a.action_id,
+                a.kind,
+                a.status,
+                a.expires_at,
+                a.payload,
+                self.channels.get(a.action_id),
+            )
+            for a in done
+        ][:limit]
 
     def dismiss_question(self, user_id: UUID, question_id: UUID) -> bool:
         return False

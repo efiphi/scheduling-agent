@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react";
 
+import type { Refusal } from "../domain/actions";
 import { buttonClass } from "./styles";
 
 // Small building blocks shared by the screens, so every screen looks and behaves the same.
@@ -160,5 +161,29 @@ export function IconTile({ name, tone = "accent" }: { name: IconName; tone?: "ac
     <span className={`flex size-9 flex-none items-center justify-center rounded-xl ${tones[tone]}`}>
       <Icon name={name} className="size-[18px]" />
     </span>
+  );
+}
+
+/**
+ * Why something was refused, the way the server explained it (shared/refusals.py, E13):
+ * what happened, what to do now, and the rule behind it with its threat ID. The texts are
+ * fixed strings from the server's code, never content from an email.
+ */
+export function RefusalNotice({ refusal, compact = false }: { refusal: Refusal; compact?: boolean }) {
+  return (
+    <div role="alert" className={`flex flex-col gap-1.5 rounded-xl bg-danger-bg px-3 py-2.5 text-sm ${compact ? "" : "mb-3"}`}>
+      <p className="font-semibold text-danger">{refusal.title}</p>
+      <p className="text-ink-soft">{refusal.detail}</p>
+      <p className="flex items-start gap-1.5 text-[0.8125rem] text-muted">
+        <Icon name="shield" className="mt-0.5 size-3.5 shrink-0" />
+        <span>
+          <span className="font-semibold">למה: </span>
+          {refusal.rule}
+          {refusal.threat && (
+            <bdi className="ms-1.5 rounded-md bg-surface px-1.5 py-0.5 font-mono text-[0.75rem] text-ink-soft">{refusal.threat}</bdi>
+          )}
+        </span>
+      </p>
+    </div>
   );
 }

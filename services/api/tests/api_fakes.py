@@ -7,7 +7,16 @@ from uuid import UUID, uuid4
 
 from api.google_login import Identity, LoginError
 from api.sessions import LoginState, Session, SessionData, new_token
-from api.store import Action, AdminUser, ApproveResult, HistoryItem, Invite, Question, User
+from api.store import (
+    DECIDED_RESULT,
+    Action,
+    AdminUser,
+    ApproveResult,
+    HistoryItem,
+    Invite,
+    Question,
+    User,
+)
 
 USER_EMAIL = "demo-user@example.com"
 HASH = "sha256:" + "a" * 64
@@ -126,7 +135,7 @@ class FakeStore:
         if found is None:
             return ApproveResult.NOT_FOUND
         if found.status != "pending":
-            return ApproveResult.NOT_PENDING
+            return DECIDED_RESULT.get(found.status, ApproveResult.ALREADY_APPROVED)
         if found.expires_at <= datetime.now(UTC):
             return ApproveResult.EXPIRED
         if content_hash != found.content_hash:

@@ -244,6 +244,16 @@
             "title": "Kind",
             "type": "string"
           },
+          "refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefusalOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -505,6 +515,47 @@
           "created_at"
         ],
         "title": "QuestionOut",
+        "type": "object"
+      },
+      "RefusalOut": {
+        "description": "Why something was refused, from the fixed catalog in shared.refusals (E13).",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "rule": {
+            "title": "Rule",
+            "type": "string"
+          },
+          "threat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threat"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "title",
+          "detail",
+          "rule",
+          "threat"
+        ],
+        "title": "RefusalOut",
         "type": "object"
       },
       "SecurityOut": {

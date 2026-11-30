@@ -558,6 +558,7 @@ export interface components {
             incoming_sender: string | null;
             /** Kind */
             kind: string;
+            refusal?: components["schemas"]["RefusalOut"] | null;
             /** Status */
             status: string;
             /** Subject */
@@ -675,6 +676,22 @@ export interface components {
              * Format: uuid
              */
             question_id: string;
+        };
+        /**
+         * RefusalOut
+         * @description Why something was refused, from the fixed catalog in shared.refusals (E13).
+         */
+        RefusalOut: {
+            /** Code */
+            code: string;
+            /** Detail */
+            detail: string;
+            /** Rule */
+            rule: string;
+            /** Threat */
+            threat: string | null;
+            /** Title */
+            title: string;
         };
         /** SecurityOut */
         SecurityOut: {

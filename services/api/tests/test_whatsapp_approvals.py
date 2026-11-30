@@ -81,7 +81,7 @@ def test_t3_a_button_for_older_content_does_not_approve_the_new_content(s: Setup
 def test_t10_pressing_approve_twice_approves_once(s: Setup) -> None:
     action = s.store.add_action(s.user)
     press(s, f"approve:{action}:{HASH}")
-    assert press(s, f"approve:{action}:{HASH}") == "approve_not_pending"
+    assert press(s, f"approve:{action}:{HASH}") == "approve_already_approved"
     assert len(s.handed) == 1
 
 

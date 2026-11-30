@@ -46,7 +46,7 @@ from google_gateway.gmail_sender import MailSender, build_message
 from google_gateway.mail_store import MailStore
 from google_gateway.pending_action import content_hash
 from google_gateway.token_crypto import EncryptedToken
-from shared import log, metrics, tracing
+from shared import log, metrics, refusals, tracing
 from shared.messages import Interval
 from shared.streams import APPROVED_ACTIONS
 
@@ -56,13 +56,6 @@ _tracer = tracing.tracer(__name__)
 GROUP = "gateway"
 BLOCK_MS = 5_000
 LOCK_SECONDS = 120
-
-QUESTIONS = {
-    "slot_taken": (
-        "אחד המועדים שאישרת כבר לא פנוי, ולכן המייל לא נשלח. כדאי לבקש מהסוכן מועדים חדשים."
-    ),
-    "default": "שליחת המייל שאישרת נכשלה. שום דבר לא נשלח. כדאי לבדוק את הפעולה בהיסטוריה.",
-}
 
 
 @dataclass(frozen=True)
@@ -236,7 +229,9 @@ class Executor:
             self.store.security_event(
                 user_id, f"execute_refused_{reason}", {"action_id": str(action_id)}
             )
-        question = QUESTIONS.get(reason, QUESTIONS["default"])
+        # The question explains what stopped it and the rule behind it (shared.refusals, E13).
+        r = refusals.for_failure(reason)
+        question = f"{r.title}. {r.detail}\nלמה: {r.rule}"
         self.store.failed(user_id, action_id, action.thread_id, reason, question)
         return f"failed_{reason}"
 

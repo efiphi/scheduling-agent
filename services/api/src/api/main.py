@@ -36,7 +36,7 @@ from api.invites import (
     valid_email,
 )
 from api.sessions import LoginState, Session, SessionStore, new_token
-from api.store import ApiStore, ApproveResult
+from api.store import DECIDED_RESULT, ApiStore, ApproveResult, HistoryItem
 from api.whatsapp import (
     Inbox,
     InboxState,
@@ -45,7 +45,7 @@ from api.whatsapp import (
     parse_messages,
     valid_signature,
 )
-from shared import connect_ticket, log, metrics, security, tracing
+from shared import connect_ticket, log, metrics, refusals, security, tracing
 from shared.connect_ticket import ReturnTo
 from shared.schema import StrictModel
 from shared.security import record as record_security_event
@@ -87,6 +87,27 @@ class Me(BaseModel):
     csrf_token: str
 
 
+class RefusalOut(BaseModel):
+    """Why something was refused, from the fixed catalog in shared.refusals (E13)."""
+
+    code: str
+    title: str
+    detail: str
+    rule: str
+    threat: str | None
+
+    @classmethod
+    def of(cls, r: refusals.Refusal) -> "RefusalOut":
+        return cls(code=r.code, title=r.title, detail=r.detail, rule=r.rule, threat=r.threat)
+
+
+def _refused(status_code: int, code: str) -> HTTPException:
+    """An error whose detail explains itself: the web app shows it as is."""
+    return HTTPException(
+        status_code=status_code, detail=RefusalOut.of(refusals.refusal(code)).model_dump()
+    )
+
+
 class HistoryOut(BaseModel):
     """One decided action. Subject and sender came from outside: text only (T19)."""
 
@@ -99,6 +120,8 @@ class HistoryOut(BaseModel):
     incoming_sender: str | None
     # web | whatsapp | whatsapp_command | email; None when nobody approved (rejected, expired)
     channel: str | None
+    # For a failed or expired action: why, in the owner's words, and the rule behind it.
+    refusal: RefusalOut | None = None
 
 
 class InviteCheckOut(BaseModel):
@@ -401,12 +424,11 @@ def create_app(deps: Deps | None = None) -> FastAPI:
     def approve(action_id: UUID, body: ApproveIn, session: Change) -> Done:
         user = d.store.user(session.data.user_id)
         if user is None or user.status != "active":
-            raise HTTPException(status_code=409, detail="the agent is paused")
+            raise _refused(409, "paused")
         result = d.store.approve(user.user_id, action_id, body.content_hash)
         if result is not ApproveResult.APPROVED:
             # 404 for "not yours" and "missing" alike: no hint that an id exists (T13).
-            code = 404 if result is ApproveResult.NOT_FOUND else 409
-            raise HTTPException(status_code=code, detail=result.value)
+            raise _refused(404 if result is ApproveResult.NOT_FOUND else 409, result.value)
         d.redis.xadd(
             APPROVED_ACTIONS,
             {"action_id": str(action_id), "user_id": str(user.user_id)},
@@ -418,7 +440,11 @@ def create_app(deps: Deps | None = None) -> FastAPI:
     @app.post("/actions/{action_id}/reject")
     def reject(action_id: UUID, session: Change) -> Done:
         if not d.store.reject(session.data.user_id, action_id):
-            raise HTTPException(status_code=404, detail="not found or not pending")
+            found = d.store.action(session.data.user_id, action_id)
+            if found is None:
+                raise _refused(404, ApproveResult.NOT_FOUND.value)
+            why = DECIDED_RESULT.get(found.status, ApproveResult.ALREADY_APPROVED)
+            raise _refused(409, why.value)
         return Done(status="rejected")
 
     @app.get("/history")
@@ -435,6 +461,7 @@ def create_app(deps: Deps | None = None) -> FastAPI:
                 to=list(i.payload.get("to", [])),
                 incoming_sender=(i.payload.get("incoming") or {}).get("sender"),
                 channel=i.channel,
+                refusal=_history_refusal(i),
             )
             for i in items
         ]
@@ -624,6 +651,14 @@ def create_webhook_app(deps: Deps | None = None) -> FastAPI:
     add_webhook_routes(app, deps)
     tracing.instrument_fastapi(app)
     return app
+
+
+def _history_refusal(item: HistoryItem) -> RefusalOut | None:
+    if item.status == "failed":
+        return RefusalOut.of(refusals.for_failure(item.failure_reason))
+    if item.status == "expired":
+        return RefusalOut.of(refusals.refusal("expired"))
+    return None
 
 
 def _out(action: Any) -> ActionOut:

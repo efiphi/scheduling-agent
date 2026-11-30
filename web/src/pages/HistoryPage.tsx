@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLoaderData } from "react-router";
 
-import { Empty } from "../components/ui";
+import { Empty, RefusalNotice } from "../components/ui";
 import type { HistoryEntry } from "../domain/account";
 import type { Channel } from "../domain/actions";
 import { channelLabel, historyKindLabel } from "../domain/labels";
@@ -53,6 +53,11 @@ export function HistoryPage() {
                   {e.contactName && <span>איש קשר: {e.contactName}. </span>}
                   {e.decidedBy && <span>אישר: {e.decidedBy}</span>}
                 </p>
+              )}
+              {e.refusal && (
+                <div className="mt-2">
+                  <RefusalNotice refusal={e.refusal} compact />
+                </div>
               )}
             </li>
           ))}

@@ -27,11 +27,26 @@ from shared import metrics, security
 
 
 class ApproveResult(StrEnum):
+    """The outcome of an approval. Every refusal is a code in shared.refusals (E13)."""
+
     APPROVED = "approved"
     NOT_FOUND = "not_found"
-    NOT_PENDING = "not_pending"
     EXPIRED = "expired"
     HASH_MISMATCH = "hash_mismatch"
+    ALREADY_APPROVED = "already_approved"
+    ALREADY_REJECTED = "already_rejected"
+    ALREADY_FAILED = "already_failed"
+
+
+# A decided action says exactly how it was decided, so "already handled" is never vague.
+DECIDED_RESULT = {
+    "approved": ApproveResult.ALREADY_APPROVED,
+    "executing": ApproveResult.ALREADY_APPROVED,
+    "executed": ApproveResult.ALREADY_APPROVED,
+    "rejected": ApproveResult.ALREADY_REJECTED,
+    "failed": ApproveResult.ALREADY_FAILED,
+    "expired": ApproveResult.EXPIRED,
+}
 
 
 @dataclass(frozen=True)
@@ -87,6 +102,8 @@ class HistoryItem:
     at: datetime
     payload: dict[str, Any]
     channel: str | None
+    # Why google-gateway stopped it, for a failed action (shared.refusals codes).
+    failure_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -275,7 +292,7 @@ class SqlApiStore:
                 return ApproveResult.NOT_FOUND
             status, stored_hash, expired = row
             if status != "pending":
-                return ApproveResult.NOT_PENDING
+                return DECIDED_RESULT.get(status, ApproveResult.ALREADY_APPROVED)
             if expired:
                 return ApproveResult.EXPIRED
             if stored_hash != content_hash:
@@ -534,7 +551,8 @@ class SqlApiStore:
             rows = conn.execute(
                 text(
                     "SELECT a.action_id, a.kind, a.status,"
-                    " coalesce(a.executed_at, a.decided_at, a.expires_at), a.payload, p.channel"
+                    " coalesce(a.executed_at, a.decided_at, a.expires_at), a.payload, p.channel,"
+                    " a.failure_reason"
                     " FROM app.pending_actions AS a"
                     " LEFT JOIN app.approvals AS p"
                     " ON p.user_id = a.user_id AND p.action_id = a.action_id"
@@ -543,4 +561,6 @@ class SqlApiStore:
                 ),
                 {"u": user_id, "n": limit},
             ).all()
-        return [HistoryItem(UUID(str(r[0])), r[1], r[2], r[3], dict(r[4]), r[5]) for r in rows]
+        return [
+            HistoryItem(UUID(str(r[0])), r[1], r[2], r[3], dict(r[4]), r[5], r[6]) for r in rows
+        ]

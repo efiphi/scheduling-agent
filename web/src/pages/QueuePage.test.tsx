@@ -35,11 +35,23 @@ describe("approval queue", () => {
   });
 
   it("keeps the card and explains when the content changed (T3)", async () => {
-    const approve = vi.fn().mockResolvedValue({ ok: false, reason: "hash_mismatch" });
+    const refusal = { code: "hash_mismatch", title: "התוכן השתנה מאז שהוצג", detail: "רעננו.", rule: "אישור קשור לתוכן.", threat: "T3" };
+    const approve = vi.fn().mockResolvedValue({ ok: false, reason: "hash_mismatch", refusal });
     renderApp("/", sourceWith([makeAction()], { approve }));
     await userEvent.click(await screen.findByRole("button", { name: "אשר" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("התוכן השתנה");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("התוכן השתנה");
+    // The rule and its threat ID are shown, not just "no" (E13).
+    expect(alert).toHaveTextContent("למה: אישור קשור לתוכן.");
+    expect(alert).toHaveTextContent("T3");
     expect(screen.getByRole("article")).toBeInTheDocument();
+  });
+
+  it("still says something honest when the server gives no explanation (E13)", async () => {
+    const approve = vi.fn().mockResolvedValue({ ok: false, reason: "500" });
+    renderApp("/", sourceWith([makeAction()], { approve }));
+    await userEvent.click(await screen.findByRole("button", { name: "אשר" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("ההחלטה לא נקלטה");
   });
 
   it("rejects, and edit is not available in the MVP", async () => {

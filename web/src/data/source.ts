@@ -1,5 +1,5 @@
 import type { Account, Contact, DailySummary, HistoryEntry, Invite, ManagedUser, Settings } from "../domain/account";
-import type { PendingAction } from "../domain/actions";
+import type { PendingAction, Refusal } from "../domain/actions";
 import type { QueueEvent } from "../domain/queue";
 
 /** A question from the agent when it could not decide (UC-M7). Untrusted text: plain only. */
@@ -9,7 +9,7 @@ export interface AgentQuestion {
   createdAt: string;
 }
 
-export type DecisionResult = { ok: true } | { ok: false; reason: string };
+export type DecisionResult = { ok: true } | { ok: false; reason: string; refusal?: Refusal };
 
 /** What the security screen shows. Backup numbers arrive masked to their last four digits. */
 export interface SecurityStatus {

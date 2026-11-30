@@ -524,7 +524,8 @@ def test_at_most_one_cluster_polls_the_mailbox() -> None:
 
     k3d = render("k3d/values.yaml", "k3d/settings.yaml")
     aws = render("k3d/values.yaml", "aws/values.yaml")
-    assert not (polls(k3d) and polls(aws))
+    oracle = render("k3d/values.yaml", "aws/values.yaml", "oracle/values.yaml")
+    assert sum(polls(objs) for objs in (k3d, aws, oracle)) <= 1  # ADR-025: one cloud at a time
 
 
 @needs_helm

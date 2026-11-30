@@ -15,9 +15,11 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from datetime import time as dt_time
 from typing import Annotated, Any, Literal
 from urllib.parse import urlencode
 from uuid import UUID
+from zoneinfo import available_timezones
 
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse, RedirectResponse, Response
@@ -36,7 +38,7 @@ from api.invites import (
     valid_email,
 )
 from api.sessions import LoginState, Session, SessionStore, new_token
-from api.store import DECIDED_RESULT, ApiStore, ApproveResult, HistoryItem
+from api.store import DECIDED_RESULT, ApiStore, ApproveResult, HistoryItem, SchedulingSettings
 from api.whatsapp import (
     Inbox,
     InboxState,
@@ -219,6 +221,73 @@ class SecurityOut(BaseModel):
 
 class StopCodeIn(StrictModel):
     code: str = Field(min_length=6, max_length=64)
+
+
+_HHMM = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
+
+
+class SettingsBody(BaseModel):
+    """Scheduling settings as the web app edits them. Times are "HH:MM" in the user's zone."""
+
+    time_zone: str = Field(max_length=64)
+    work_days: list[int] = Field(min_length=1, max_length=7)
+    work_start: str = Field(pattern=_HHMM)
+    work_end: str = Field(pattern=_HHMM)
+    end_of_workday: str = Field(pattern=_HHMM)
+    buffer_minutes: int = Field(ge=0, le=120)
+    default_duration_minutes: int = Field(ge=10, le=240)
+
+
+class SettingsIn(SettingsBody, StrictModel):
+    pass
+
+
+class SettingsOut(SettingsBody):
+    updated_at: datetime | None
+    # web | whatsapp | whatsapp_command | email
+    updated_via: str | None
+
+
+def _settings_out(s: SchedulingSettings) -> SettingsOut:
+    return SettingsOut(
+        time_zone=s.time_zone,
+        work_days=list(s.work_days),
+        work_start=s.work_start.strftime("%H:%M"),
+        work_end=s.work_end.strftime("%H:%M"),
+        end_of_workday=s.end_of_workday.strftime("%H:%M"),
+        buffer_minutes=s.buffer_minutes,
+        default_duration_minutes=s.default_duration_minutes,
+        updated_at=s.updated_at,
+        updated_via=s.updated_via,
+    )
+
+
+def _settings_in(body: SettingsIn) -> SchedulingSettings:
+    """Rules a field type cannot say. Each refusal says which rule, in plain words."""
+
+    def hhmm(value: str) -> dt_time:
+        return dt_time.fromisoformat(value)
+
+    if body.time_zone not in available_timezones():
+        raise HTTPException(status_code=422, detail="unknown time zone")
+    days = sorted(set(body.work_days))
+    if any(d < 0 or d > 6 for d in days):
+        raise HTTPException(status_code=422, detail="work days are 0 (Sunday) to 6 (Saturday)")
+    start, end, eod = hhmm(body.work_start), hhmm(body.work_end), hhmm(body.end_of_workday)
+    if start >= end:
+        raise HTTPException(status_code=422, detail="the workday must end after it starts")
+    if eod < start:
+        # Approvals would expire before the workday even starts (E7).
+        raise HTTPException(status_code=422, detail="end of workday is before work starts")
+    return SchedulingSettings(
+        time_zone=body.time_zone,
+        work_days=tuple(days),
+        work_start=start,
+        work_end=end,
+        end_of_workday=eod,
+        buffer_minutes=body.buffer_minutes,
+        default_duration_minutes=body.default_duration_minutes,
+    )
 
 
 class BackupNumbersIn(StrictModel):
@@ -465,6 +534,18 @@ def create_app(deps: Deps | None = None) -> FastAPI:
             )
             for i in items
         ]
+
+    # --- Settings (UC-A5) --------------------------------------------------------------
+
+    @app.get("/settings")
+    def get_settings(session: Auth) -> SettingsOut:
+        return _settings_out(d.store.settings(session.data.user_id))
+
+    @app.put("/settings")
+    def put_settings(body: SettingsIn, session: Change) -> SettingsOut:
+        """Only the signed-in owner, with a CSRF token, changes settings (invariant 9, T4)."""
+        saved = d.store.update_settings(session.data.user_id, _settings_in(body), via="web")
+        return _settings_out(saved)
 
     # --- Questions from the agent -------------------------------------------------------
 

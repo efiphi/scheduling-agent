@@ -14,7 +14,7 @@ Approving is one transaction:
 
 import json
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, time
 from enum import StrEnum
 from typing import Any, Literal, Protocol, cast
 from uuid import UUID
@@ -107,6 +107,32 @@ class HistoryItem:
 
 
 @dataclass(frozen=True)
+class SchedulingSettings:
+    """The settings google-gateway actually reads when it proposes slots and sets expiry."""
+
+    time_zone: str
+    work_days: tuple[int, ...]  # 0 = Sunday ... 6 = Saturday
+    work_start: time
+    work_end: time
+    end_of_workday: time  # pending actions expire at this time (E7)
+    buffer_minutes: int
+    default_duration_minutes: int
+    updated_at: datetime | None = None
+    updated_via: str | None = None
+
+
+SETTINGS_FIELDS = (
+    "time_zone",
+    "work_days",
+    "work_start",
+    "work_end",
+    "end_of_workday",
+    "buffer_minutes",
+    "default_duration_minutes",
+)
+
+
+@dataclass(frozen=True)
 class Question:
     question_id: UUID
     question: str
@@ -157,6 +183,14 @@ class ApiStore(Protocol):
         ...
 
     def backup_numbers(self, user_id: UUID) -> list[str]: ...
+
+    def settings(self, user_id: UUID) -> SchedulingSettings: ...
+
+    def update_settings(
+        self, user_id: UUID, new: SchedulingSettings, via: str
+    ) -> SchedulingSettings:
+        """Save, audit which fields changed (names and values, no secrets), return the result."""
+        ...
 
     def set_backup_numbers(self, user_id: UUID, numbers: list[str]) -> None: ...
 
@@ -222,6 +256,41 @@ def _audit(conn: Any, user_id: UUID, action: str, details: dict[str, Any]) -> No
         ),
         {"u": user_id, "a": action, "d": json.dumps(details)},
     )
+
+
+def _read_settings(conn: Any, user_id: UUID) -> SchedulingSettings:
+    row = conn.execute(
+        text(
+            "SELECT time_zone, work_days, work_start, work_end, end_of_workday, buffer_minutes,"
+            " default_duration_minutes, updated_at, updated_via"
+            " FROM app.settings WHERE user_id = :u"
+        ),
+        {"u": user_id},
+    ).one_or_none()
+    if row is None:  # no row yet: the table's defaults
+        return DEFAULT_SETTINGS
+    return SchedulingSettings(row[0], tuple(row[1]), *row[2:])
+
+
+def _plain(value: Any) -> Any:
+    """A JSON-friendly form for the audit log."""
+    if isinstance(value, time):
+        return value.strftime("%H:%M")
+    if isinstance(value, tuple):
+        return list(value)
+    return value
+
+
+# Must match the server defaults in db.models.Settings.
+DEFAULT_SETTINGS = SchedulingSettings(
+    time_zone="Asia/Jerusalem",
+    work_days=(0, 1, 2, 3, 4),
+    work_start=time(9, 0),
+    work_end=time(18, 0),
+    end_of_workday=time(18, 0),
+    buffer_minutes=15,
+    default_duration_minutes=30,
+)
 
 
 class SqlApiStore:
@@ -423,6 +492,51 @@ class SqlApiStore:
                 {"u": user_id},
             ).scalars()
             return [str(r) for r in rows]
+
+    def settings(self, user_id: UUID) -> SchedulingSettings:
+        with self._engine.begin() as conn:
+            set_user_context(conn, user_id)
+            return _read_settings(conn, user_id)
+
+    def update_settings(
+        self, user_id: UUID, new: SchedulingSettings, via: str
+    ) -> SchedulingSettings:
+        with self._engine.begin() as conn:
+            set_user_context(conn, user_id)
+            # A user created before settings existed still gets a row (defaults), then the update.
+            conn.execute(
+                text("INSERT INTO app.settings (user_id) VALUES (:u) ON CONFLICT DO NOTHING"),
+                {"u": user_id},
+            )
+            old = _read_settings(conn, user_id)
+            changed = {
+                f: _plain(getattr(new, f))
+                for f in SETTINGS_FIELDS
+                if getattr(new, f) != getattr(old, f)
+            }
+            if not changed:
+                return old
+            conn.execute(
+                text(
+                    "UPDATE app.settings SET time_zone = :tz, work_days = :days,"
+                    " work_start = :ws, work_end = :we, end_of_workday = :eod,"
+                    " buffer_minutes = :buf, default_duration_minutes = :dur,"
+                    " updated_at = now(), updated_via = :via WHERE user_id = :u"
+                ),
+                {
+                    "u": user_id,
+                    "tz": new.time_zone,
+                    "days": list(new.work_days),
+                    "ws": new.work_start,
+                    "we": new.work_end,
+                    "eod": new.end_of_workday,
+                    "buf": new.buffer_minutes,
+                    "dur": new.default_duration_minutes,
+                    "via": via,
+                },
+            )
+            _audit(conn, user_id, "settings_changed", {"via": via, "changed": changed})
+            return _read_settings(conn, user_id)
 
     def set_backup_numbers(self, user_id: UUID, numbers: list[str]) -> None:
         with self._engine.begin() as conn:

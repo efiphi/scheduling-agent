@@ -12,8 +12,8 @@ import { PageTitle } from "./PageTitle";
 
 // docs/04-web-app.md, "onboarding" (UC-A1): a short wizard that can be left and resumed.
 // Every step reads its state from the api, so coming back later shows what is already done.
-// Not here yet: working hours (defaults 09:00-18:00 until settings can be edited) and the
-// PIN for unusual requests, which the api does not have yet.
+// Not here yet: the PIN for unusual requests, which the api does not have yet. Working hours
+// start at the defaults (09:00-18:00) and are edited on the settings screen.
 export function OnboardingPage() {
   const account = useLoaderData<Account | null>();
   const location = useLocation();

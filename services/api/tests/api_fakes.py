@@ -1,6 +1,6 @@
 """In-memory stand-ins for Google, Redis and the database. Synthetic data only."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -9,12 +9,14 @@ from api.google_login import Identity, LoginError
 from api.sessions import LoginState, Session, SessionData, new_token
 from api.store import (
     DECIDED_RESULT,
+    DEFAULT_SETTINGS,
     Action,
     AdminUser,
     ApproveResult,
     HistoryItem,
     Invite,
     Question,
+    SchedulingSettings,
     User,
 )
 
@@ -85,6 +87,7 @@ class FakeStore:
     audits: list[tuple[UUID, str]] = field(default_factory=list)
     numbers: dict[UUID, str] = field(default_factory=dict)
     backups: dict[UUID, list[str]] = field(default_factory=dict)
+    saved_settings: dict[UUID, SchedulingSettings] = field(default_factory=dict)
     stop_hashes: dict[UUID, str] = field(default_factory=dict)
     paused: list[tuple[UUID, str]] = field(default_factory=list)
     events: list[tuple[UUID | None, str]] = field(default_factory=list)
@@ -209,6 +212,17 @@ class FakeStore:
             return False
         self.numbers[user_id] = number
         return True
+
+    def settings(self, user_id: UUID) -> SchedulingSettings:
+        return self.saved_settings.get(user_id, DEFAULT_SETTINGS)
+
+    def update_settings(
+        self, user_id: UUID, new: SchedulingSettings, via: str
+    ) -> SchedulingSettings:
+        saved = replace(new, updated_at=datetime.now(UTC), updated_via=via)
+        self.saved_settings[user_id] = saved
+        self.audit(user_id, "settings_changed", {"via": via})
+        return saved
 
     def backup_numbers(self, user_id: UUID) -> list[str]:
         return sorted(self.backups.get(user_id, []))

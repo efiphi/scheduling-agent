@@ -1,4 +1,4 @@
-import type { Account, Contact, DailySummary, HistoryEntry, Invite, ManagedUser, Settings } from "../domain/account";
+import type { Account, Contact, DailySummary, HistoryEntry, Invite, ManagedUser, SaveSettingsResult, Settings } from "../domain/account";
 import type { PendingAction, Refusal } from "../domain/actions";
 import type { QueueEvent } from "../domain/queue";
 
@@ -40,6 +40,7 @@ export interface DataSource {
   listHistory(): Promise<HistoryEntry[]>;
   listContacts(): Promise<Contact[]>;
   getSettings(): Promise<Settings | null>;
+  saveSettings(settings: Settings): Promise<SaveSettingsResult>;
   getAccount(): Promise<Account | null>;
   getSummary(): Promise<DailySummary | null>;
   listUsers(): Promise<ManagedUser[]>;
@@ -75,6 +76,7 @@ export const notConnectedSource: DataSource = {
   listHistory: () => Promise.resolve([]),
   listContacts: () => Promise.resolve([]),
   getSettings: () => Promise.resolve(null),
+  saveSettings: () => Promise.resolve({ ok: false, reason: "not_connected" }),
   getAccount: () => Promise.resolve(null),
   getSummary: () => Promise.resolve(null),
   listUsers: () => Promise.resolve([]),

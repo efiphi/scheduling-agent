@@ -26,24 +26,24 @@ export interface Contact {
 }
 
 /** A setting value plus when it last changed and from which channel (UC-A5). */
-export interface Tracked<T> {
-  value: T;
-  changedAt?: string;
-  changedVia?: Channel;
+/**
+ * The scheduling settings google-gateway actually uses (UC-A5). Times are "HH:MM" in the
+ * user's time zone; days are 0 (Sunday) to 6 (Saturday).
+ */
+export interface Settings {
+  timeZone: string;
+  workDays: number[];
+  workStart: string;
+  workEnd: string;
+  /** Pending actions expire at this time on the nearest workday (E7). */
+  endOfWorkday: string;
+  bufferMinutes: number;
+  defaultDurationMinutes: number;
+  updatedAt?: string;
+  updatedVia?: Channel;
 }
 
-export interface Settings {
-  workDays: Tracked<string>;
-  workHours: Tracked<string>;
-  endOfWorkday: Tracked<string>;
-  bufferMinutes: Tracked<number>;
-  maxMeetingsPerDay: Tracked<number>;
-  defaultDurationMinutes: Tracked<number>;
-  blockedTimes: Tracked<string[]>;
-  meetingType: Tracked<string>;
-  replyLanguage: Tracked<string>;
-  timeZone: Tracked<string>;
-}
+export type SaveSettingsResult = { ok: true; settings: Settings } | { ok: false; reason: string };
 
 export type ConnectionStatus = "connected" | "expired" | "disconnected";
 

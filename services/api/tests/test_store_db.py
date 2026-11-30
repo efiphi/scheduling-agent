@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import Engine, text
 
-from api.store import DEFAULT_SETTINGS, ApproveResult, SqlApiStore
+from api.store import ApproveResult, SqlApiStore
 
 pytestmark = pytest.mark.db
 
@@ -157,9 +157,13 @@ def test_settings_update_is_audited_and_isolated_per_user(
     api: Engine, owner: Engine, two_users: tuple[UUID, UUID]
 ) -> None:
     a, b = two_users
+    with owner.begin() as conn:  # like accept_invite: every user starts with a settings row
+        for uid in (a, b):
+            conn.execute(text("INSERT INTO app.settings (user_id) VALUES (:u)"), {"u": uid})
     store = SqlApiStore(api)
-    assert store.settings(a) == DEFAULT_SETTINGS  # no row yet
-    wanted = replace(DEFAULT_SETTINGS, end_of_workday=time(21, 0), buffer_minutes=10)
+    defaults = store.settings(a)
+    assert (defaults.work_start, defaults.end_of_workday) == (time(9, 0), time(18, 0))
+    wanted = replace(defaults, end_of_workday=time(21, 0), buffer_minutes=10)
     saved = store.update_settings(a, wanted, via="web")
     assert saved.end_of_workday == time(21, 0) and saved.updated_via == "web"
     # Saving the same values again changes nothing and writes no second audit row.
@@ -180,3 +184,16 @@ def test_settings_update_is_audited_and_isolated_per_user(
         )
     assert len(rows) == 1
     assert rows[0]["changed"] == {"end_of_workday": "21:00", "buffer_minutes": 10}
+
+
+def test_e7_an_expired_action_reads_as_expired_everywhere(
+    api: Engine, owner: Engine, two_users: tuple[UUID, UUID]
+) -> None:
+    a, _ = two_users
+    live, stale = add_action(owner, a), add_action(owner, a, expires_in_minutes=-1)
+    store = SqlApiStore(api)
+    assert [x.action_id for x in store.actions(a, "pending")] == [live]
+    assert [x.action_id for x in store.actions(a, "expired")] == [stale]
+    assert store.action(a, stale).status == "expired"  # type: ignore[union-attr]
+    assert not store.reject(a, stale)  # an expired action is not rejected after the fact
+    assert [(h.action_id, h.status) for h in store.history(a, 10)] == [(stale, "expired")]

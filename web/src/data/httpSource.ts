@@ -187,7 +187,7 @@ export function createHttpSource(fetchCsrf: () => Promise<string> = defaultCsrf)
         whatsappVerified: me.whatsapp_verified,
         backupNumbers: [],
         isAdmin: me.is_admin,
-        spendCapReached: false,
+        spendCapReached: me.spend_cap_reached,
       };
     },
     listQuestions: async (): Promise<AgentQuestion[]> =>

@@ -5,7 +5,7 @@ import hmac
 import json
 from dataclasses import dataclass, field
 from typing import Any, cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from api_fakes import FakeLogin, FakeRedis, FakeSessions, FakeStore
@@ -42,6 +42,13 @@ class FakeState:
     counts: dict[tuple[str, str], int] = field(default_factory=dict)
     windows: set[UUID] = field(default_factory=set)
     codes: dict[str, UUID] = field(default_factory=dict)
+    seen: set[str] = field(default_factory=set)
+
+    def handled(self, message_id: str) -> bool:
+        return message_id in self.seen
+
+    def mark_handled(self, message_id: str) -> None:
+        self.seen.add(message_id)
 
     def over_limit(self, kind: str, key: str, limit: tuple[int, int]) -> bool:
         self.counts[(kind, key)] = self.counts.get((kind, key), 0) + 1
@@ -108,7 +115,7 @@ def s() -> Setup:
 
 
 def msg(sender: str, text: str) -> Inbound:
-    return Inbound(sender=sender, text=text, message_id="wamid.1")
+    return Inbound(sender=sender, text=text, message_id=f"wamid.{uuid4().hex}")
 
 
 # --- Unknown numbers --------------------------------------------------------------------
@@ -409,3 +416,28 @@ def test_t9_a_webhook_with_a_bad_signature_is_counted_not_stored(
     assert response.status_code == 403
     assert counted == ["whatsapp_bad_signature"]
     assert s.store.events == []
+
+
+def test_a_message_meta_sends_twice_is_handled_once(s: Setup) -> None:
+    s.store.add_action(s.user)
+    first = Inbound(sender=OWNER, text="היי", message_id="wamid.same")
+    assert s.inbox.handle(first) == "offered"
+    assert s.inbox.handle(first) == "duplicate"
+    assert len(s.sender.buttons) == 1
+
+
+def test_invariant_12_a_stop_code_whose_handling_failed_is_handled_on_the_resend(s: Setup) -> None:
+    s.store.stop_hashes[s.user] = hash_stop_code("purple elephant 42")
+    message = Inbound(sender=OWNER, text="purple elephant 42", message_id="wamid.stop")
+    real_pause, calls = s.store.pause, []
+
+    def broken_once(user_id: UUID, channel: str) -> int:
+        calls.append(user_id)
+        if len(calls) == 1:
+            raise RuntimeError("database unavailable")
+        return real_pause(user_id, channel)
+
+    s.store.pause = broken_once  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError):
+        s.inbox.handle(message)
+    assert s.inbox.handle(message) == "stopped"  # Meta's re-send is not dropped

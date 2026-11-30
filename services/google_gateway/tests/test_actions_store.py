@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import Engine, text
 
 from google_gateway.actions_store import SqlActionStore
+from google_gateway.executor import SqlExecutionStore
 from google_gateway.mail_store import SqlMailStore
 
 pytestmark = pytest.mark.db
@@ -113,3 +114,31 @@ def test_uc_m2_offered_slots_come_from_the_reply_actually_sent(
     offered = store.offered_reply(user, thread)
     assert offered is not None and offered.language == "he" and len(offered.slots) == 1
     assert len(SqlMailStore(gateway).offered_slots(user, "g-thread")) == 1
+
+
+def test_e13_stranded_lists_only_old_approvals_never_used(
+    gateway: Engine, owner: Engine, user_thread: tuple[UUID, UUID]
+) -> None:
+    user, thread = user_thread
+    store = SqlActionStore(gateway)
+    old, fresh, used = (
+        store.create_reply_action(user, thread, uuid4(), PAYLOAD, f"sha256:{n}", EXPIRES)
+        for n in ("old", "fresh", "used")
+    )
+    with owner.begin() as conn:
+        for action, minutes, was_used in ((old, 10, False), (fresh, 0, False), (used, 10, True)):
+            conn.execute(
+                text(
+                    "UPDATE app.pending_actions SET status = 'approved',"
+                    " decided_at = now() - make_interval(mins => :m) WHERE action_id = :a"
+                ),
+                {"a": action, "m": minutes},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO app.approvals (user_id, action_id, content_hash, channel, used_at)"
+                    " VALUES (:u, :a, 'h', 'web', CASE WHEN :used THEN now() END)"
+                ),
+                {"u": user, "a": action, "used": was_used},
+            )
+    assert SqlExecutionStore(gateway).stranded(user) == [old]

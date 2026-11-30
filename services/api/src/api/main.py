@@ -47,7 +47,7 @@ from api.whatsapp import (
     parse_messages,
     valid_signature,
 )
-from shared import connect_ticket, log, metrics, refusals, security, tracing
+from shared import connect_ticket, log, metrics, refusals, security, spend_cap, tracing
 from shared.connect_ticket import ReturnTo
 from shared.schema import StrictModel
 from shared.security import record as record_security_event
@@ -85,6 +85,8 @@ class Me(BaseModel):
     # Status only: the api has no access to the tokens themselves (invariant 1, migration 0008).
     google_status: Literal["connected", "expired", "revoked", "not_connected"]
     whatsapp_verified: bool
+    # The agent hit today's model spend cap and waits until tomorrow (T24); shown, not silent (E13).
+    spend_cap_reached: bool
     # The browser sends this back in X-CSRF-Token on every change (T10).
     csrf_token: str
 
@@ -462,6 +464,7 @@ def create_app(deps: Deps | None = None) -> FastAPI:
             is_admin=user.is_admin,
             google_status=d.store.google_status(user.user_id),
             whatsapp_verified=d.store.whatsapp_verified(user.user_id),
+            spend_cap_reached=bool(d.redis.exists(spend_cap.reached_key(datetime.now(UTC)))),
             csrf_token=session.data.csrf_token,
         )
 

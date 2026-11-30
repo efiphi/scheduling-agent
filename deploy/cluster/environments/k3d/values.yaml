@@ -5,8 +5,8 @@
 # tested (T20). The chart and everything else come from main, which is protected; this branch
 # is the only place the bot can write. To roll back, revert the commit that changed them.
 images:
-  api: ghcr.io/efiphi/scheduling-agent-api@sha256:012fbe919d8dff955965d0acc7a55d66f0c8ab1d9536b10adbd21e1fad92ba0c
-  gateway: ghcr.io/efiphi/scheduling-agent-gateway@sha256:154dd3a23154594a27a6f0a02f0dddf41070a7ff829a15013693bf33de67583e
-  agent: ghcr.io/efiphi/scheduling-agent-agent@sha256:44b49db681b438674db2936aa4cfee2f6a979c3896714f90240521043d1a2168
-  migrations: ghcr.io/efiphi/scheduling-agent-migrations@sha256:7ebad429e03ee23880e9d47687e0b9f336e63186b806e9d8d977465fff2ffda1
-  web: ghcr.io/efiphi/scheduling-agent-web@sha256:8158aa8d9c8b6a0d9160477f76fa71c92549b5e2ac2cb8004aeb079be9c5368d
+  api: ghcr.io/efiphi/scheduling-agent-api@sha256:996a91e14e47bf5456b336a561f5f75a9c6b4f89da4ea56b17fd781c079cd5fa
+  gateway: ghcr.io/efiphi/scheduling-agent-gateway@sha256:f96c4afabe0c059fc9451c7309f65afdc9e7127a1ff6d0f8a8fdbc0ba6a48ccb
+  agent: ghcr.io/efiphi/scheduling-agent-agent@sha256:5f48bbf8140977e072111ab6dac21a4713a99c993fdda7daea904428a08cb25d
+  migrations: ghcr.io/efiphi/scheduling-agent-migrations@sha256:d9f3e24d575f775b6222ca59d5d6ad036a23683819790f324be85c82f7efa5e8
+  web: ghcr.io/efiphi/scheduling-agent-web@sha256:adbb30a13539fc4aa09d6df310a1f67ad56194a95dc0480bff558a5d66c3327e

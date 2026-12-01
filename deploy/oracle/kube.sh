@@ -13,7 +13,7 @@ set -euo pipefail
 
 STACK="$(cd "$(dirname "$0")/../../infra/terraform/oracle" && pwd)"
 KEY="${SSH_KEY:-$HOME/.oci/sa_ssh}"
-LOCAL_PORT=16443
+LOCAL_PORT="${LOCAL_PORT:-16444}"  # 16443 is the AWS tunnel; both can run during the move
 KUBECONFIG_FILE="$HOME/.kube/sa-oci"
 export OCI_CLI_CONFIG_FILE="${OCI_CLI_CONFIG_FILE:-$HOME/.oci/config}"
 

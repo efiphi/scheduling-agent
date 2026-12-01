@@ -591,7 +591,7 @@ def test_the_cloud_uses_its_public_address(aws_objects: list[dict[str, Any]]) ->
 
 
 def test_the_cloud_root_takes_shared_apps_only_never_k3ds() -> None:
-    root = yaml.safe_load((ROOT / "deploy/cluster/argocd/root-aws.yaml").read_text())
+    root = yaml.safe_load((ROOT / "deploy/cluster/argocd/root-oracle.yaml").read_text())
     shared, own = root["spec"]["sources"]
     include = shared["directory"]["include"].strip("{}").split(",")
     apps = ROOT / shared["path"]
@@ -602,8 +602,8 @@ def test_the_cloud_root_takes_shared_apps_only_never_k3ds() -> None:
     own_apps = {p.name for p in (ROOT / own["path"]).glob("*.yaml")}
     assert own_apps == {
         "scheduling-agent.yaml",
-        "secrets-aws.yaml",
-        "secrets-aws-observability.yaml",
+        "secrets-oracle.yaml",
+        "secrets-oracle-observability.yaml",
         "traefik-config.yaml",
         "falco.yaml",
     }
@@ -617,8 +617,8 @@ def test_the_cloud_root_takes_shared_apps_only_never_k3ds() -> None:
     }
     assert names == {
         "scheduling-agent",
-        "secrets-aws",
-        "secrets-aws-observability",
+        "secrets-oracle",
+        "secrets-oracle-observability",
         "traefik-config",
         "falco",
         "falco-config",

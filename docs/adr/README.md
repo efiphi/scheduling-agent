@@ -26,5 +26,6 @@ Each significant decision is recorded as a short ADR: what was decided, why, wha
 | [020](020-evals-and-red-team-in-ci.md) | Evals and the red team in CI, with verdicts from code | Accepted |
 | [021](021-environment-branch.md) | Image digests on their own branch, so main can be protected | Accepted |
 | [022](022-detections-and-alerts.md) | Detection rules as code, alerts to WhatsApp | Accepted |
-| [023](023-always-on-cloud-server.md) | An always-on cloud server: one spot instance that heals itself | Accepted |
+| [023](023-always-on-cloud-server.md) | An always-on cloud server: one spot instance that heals itself | Superseded by 025 |
 | [024](024-invites-and-self-serve-onboarding.md) | Joining by invite link, and connecting Google from the web app | Accepted |
+| [025](025-oracle-always-free.md) | The cloud moves to Oracle Cloud's Always Free tier | Accepted |

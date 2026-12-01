@@ -2,8 +2,8 @@
 # Seal the chart's Secrets from deploy/compose/.env into SealedSecrets that can be committed
 # (ADR-008). Run once per cluster, and again whenever a value in .env changes:
 #   deploy/k3d/seal-secrets.sh     # writes deploy/cluster/secrets/k3d/*.yaml
-#   KUBECONFIG=~/.kube/sa-aws OUT_DIR=deploy/cluster/secrets/aws deploy/k3d/seal-secrets.sh
-#                                  # the cloud cluster, through deploy/aws/kube.sh's tunnel
+#   KUBECONFIG=~/.kube/sa-oci OUT_DIR=deploy/cluster/secrets/oracle deploy/k3d/seal-secrets.sh
+#                                  # the cloud cluster, through deploy/oracle/kube.sh's tunnel
 #
 # Each Secret gets only the keys its component needs, the same split as Compose
 # (invariants 1, 7, 8): the agent never sees a database password or a Google key, the api

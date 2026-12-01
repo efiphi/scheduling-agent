@@ -103,6 +103,8 @@ Also decided (3.11): attacks and safety cases must pass every repeat, quality st
 
 Also decided (17.11, Layer 5): digests on a deploy/k3d branch that Argo CD deploys; alerts go to WhatsApp (not Telegram); detections read a counter per security-event kind, not the database; Falco and a stable URL wait for Layer 6 (ADR-021, ADR-022).
 
+Also decided (1.12): the cloud moved from AWS to Oracle Cloud's Always Free tier (one A1 server, 1 OCPU / 6 GB, Frankfurt, no Pay As You Go), kubectl through Oracle's Bastion, Terraform state local; AWS destroyed (ADR-025, superseding ADR-023 for where the server runs).
+
 Also decided (18–19.11, Layer 6): always on, not temporary; domain efi-agent.dev (Cloudflare DNS, not proxied); spot in eu-central-1 with a price cap, m6g/m8g.medium because "unlimited" CPU credits are blocked on the account (AWS Support asked; t4g can return); no SIM, Meta's test number stays; Grafana closed to the internet; backups kept 14 days; the cloud alone polls the mailbox and sends alerts, k3d stays for local work (ADR-023).
 
 Still open: whether to add a separate "reader" LLM in addition to key separation (to discuss with the security mentor).

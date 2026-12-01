@@ -6,6 +6,12 @@
       "package": "picomatch",
       "reason": "ReDoS in glob matching, used only by the build and test tools (vite, vitest), with our own patterns. Nothing of it ships to the browser, and no fixed release existed on 17.11.",
       "until": "2026-12-15"
+    },
+    {
+      "id": "GHSA-ghv9-86vm-4v8m",
+      "package": "cross-spawn",
+      "reason": "Command injection only on Windows, when spawning .bat/.cmd files. cross-spawn is reached only through eslint, a dev tool run on macOS and in CI on Linux; nothing of it ships to the browser or the servers. The fixed 7.1.0 was released on 28.11, under the two-week age rule for new versions; upgrade once it is old enough.",
+      "until": "2026-12-15"
     }
   ]
 }

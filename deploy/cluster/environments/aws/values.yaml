@@ -21,6 +21,9 @@ web:
 # Public addresses. Not secret, so here rather than in the sealed Secrets; a value set here
 # wins over the same key in a Secret (env before envFrom).
 workloads:
+  # Retired 1.12 (ADR-025): Oracle relays the alerts now.
+  alert-relay:
+    replicas: 0
   api:
     env:
       WEB_APP_URL: https://agent.efi-agent.dev/
@@ -39,3 +42,9 @@ workloads:
 
 # Since step 6.5 this cluster reads the demo mailbox and sends the owner's alerts; k3d does
 # neither (environments/k3d/settings.yaml).
+
+# Retired 1.12 (ADR-025): the Oracle cluster polls the mailbox now, so the two clusters can
+# never answer the same email.
+cronJobs:
+  gmail-poll:
+    suspend: true

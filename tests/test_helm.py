@@ -483,7 +483,8 @@ ENVIRONMENT_VALUES = ROOT / "deploy/cluster/environments"
 
 @pytest.fixture(scope="module")
 def aws_objects() -> list[dict[str, Any]]:
-    """The chart as Argo CD renders it on the cloud server: k3d's digests, then aws on top."""
+    """The chart as Argo CD renders it on the cloud server (Oracle since 1.12, ADR-025):
+    k3d's digests, the shared cloud values, then Oracle's."""
     assert HELM is not None
     out = subprocess.run(  # noqa: S603 - a fixed command, no user input
         [
@@ -495,6 +496,8 @@ def aws_objects() -> list[dict[str, Any]]:
             str(ENVIRONMENT_VALUES / "k3d/values.yaml"),
             "-f",
             str(ENVIRONMENT_VALUES / "aws/values.yaml"),
+            "-f",
+            str(ENVIRONMENT_VALUES / "oracle/values.yaml"),
         ],
         capture_output=True,
         text=True,
@@ -526,6 +529,7 @@ def test_at_most_one_cluster_polls_the_mailbox() -> None:
     aws = render("k3d/values.yaml", "aws/values.yaml")
     oracle = render("k3d/values.yaml", "aws/values.yaml", "oracle/values.yaml")
     assert sum(polls(objs) for objs in (k3d, aws, oracle)) <= 1  # ADR-025: one cloud at a time
+    assert polls(oracle) and not polls(aws)  # since the switch on 1.12, Oracle is the one
 
 
 @needs_helm

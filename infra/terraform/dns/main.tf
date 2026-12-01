@@ -1,14 +1,13 @@
-# The public name of the cloud server (step 6.4, ADR-023), kept as code like the server.
+# The public name of the cloud server (step 6.4, ADR-023; Oracle since ADR-025), kept as code.
 #
-# The address comes from the cloud stack's own state, so a new Elastic IP updates the
-# record on the next apply, with nothing copied by hand.
+# The address comes from the Oracle stack's own state (its reserved public IP), so a new
+# address updates the record on the next apply, with nothing copied by hand. That state is
+# local to the owner's machine for now (infra/terraform/oracle, git-ignored).
 
 data "terraform_remote_state" "cloud" {
-  backend = "s3"
+  backend = "local"
   config = {
-    bucket = "sa-tfstate-571771087482"
-    key    = "cloud/terraform.tfstate"
-    region = var.region
+    path = "${path.module}/../oracle/terraform.tfstate"
   }
 }
 

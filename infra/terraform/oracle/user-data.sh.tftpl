@@ -45,9 +45,11 @@ UNIT
 systemctl daemon-reload
 systemctl enable --now k3s
 
-# 5. A nightly database backup, kept on the server for 7 days. Copies off the server
-#    (Object Storage, free up to 20 GB) come in a follow-up (ADR-025); until then the owner
-#    can pull one with deploy/oracle/kube.sh.
+# 5. A nightly database backup: kept on the server for 7 days, and a copy off the server in
+#    Object Storage (backup.tf), kept 14 days. The copy is uploaded with the server's own
+#    identity (instance principal): no key on the server, and it may only add new objects.
+#    Oracle's CLI from Oracle's own signed repository, at a pinned version (T20).
+dnf install -y -q python39-oci-cli-3.95.1-1.0.1.el9
 cat > /usr/local/bin/sa-backup <<'SCRIPT'
 #!/bin/bash
 set -euo pipefail
@@ -60,6 +62,11 @@ file="$dir/scheduling_agent-$(date -u +%Y-%m-%dT%H%M%SZ).dump"
 [ "$(head -c 5 "$file")" = PGDMP ] || { rm -f "$file"; echo "not a pg_dump file" >&2; exit 1; }
 find "$dir" -name '*.dump' -mtime +7 -delete
 echo "saved $(basename "$file") ($(stat -c %s "$file") bytes)"
+# Off the server. A failed upload fails the unit; the local copy stays either way.
+SUPPRESS_LABEL_WARNING=True oci os object put --auth instance_principal \
+  --namespace ${backup_namespace} --bucket-name ${backup_bucket} \
+  --file "$file" --name "$(basename "$file")" --no-multipart >/dev/null
+echo "uploaded $(basename "$file") to ${backup_bucket}"
 SCRIPT
 chmod 0700 /usr/local/bin/sa-backup
 cat > /etc/systemd/system/sa-backup.service <<'UNIT'

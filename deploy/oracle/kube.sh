@@ -34,7 +34,8 @@ session=$(oci bastion session create-managed-ssh \
   --query 'data.resources[0].identifier' --raw-output)
 
 proxy="ssh -i $KEY -o StrictHostKeyChecking=accept-new -W %h:%p -p 22 $session@host.bastion.$region.oci.oraclecloud.com"
-ssh_opts=(-i "$KEY" -o "ProxyCommand=$proxy" -o StrictHostKeyChecking=accept-new)
+# Keep-alives: the Bastion drops an idle session after a few minutes.
+ssh_opts=(-i "$KEY" -o "ProxyCommand=$proxy" -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=4)
 
 mkdir -p "$HOME/.kube"
 umask 077

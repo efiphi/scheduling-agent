@@ -1,0 +1,13 @@
+# The Oracle server's own settings (ADR-025), on top of the cloud values it shares with the
+# AWS server (environments/aws/values.yaml: the public address, requests, rollout).
+#
+# While both clouds run (the move, ADR-025), only one may read the demo mailbox and send the
+# owner's alerts, or every email gets two answers and every alert two messages. Until the
+# DNS switch, AWS does both and this cluster neither. The switch flips these two lines.
+cronJobs:
+  gmail-poll:
+    suspend: true
+
+workloads:
+  alert-relay:
+    replicas: 0

@@ -90,8 +90,18 @@ jobs:
         run: |
           for stack in infra/terraform/*/; do
             echo "## $stack" >> "$GITHUB_STEP_SUMMARY"
-            terraform -chdir="$stack" init -input=false -lockfile=readonly
+            if [[ "$stack" == */oracle/ ]]; then
+              terraform -chdir="$stack" init -input=false -lockfile=readonly -backend=false
+            else
+              terraform -chdir="$stack" init -input=false -lockfile=readonly
+            fi
             terraform -chdir="$stack" validate
+            if [[ "$stack" == */oracle/ ]]; then
+              # CI holds no Oracle credentials (ADR-025): the owner's API key never leaves
+              # ~/.oci. The stack is still checked: fmt, Trivy, validate.
+              echo "Oracle: no CI credentials, plan skipped." | tee -a "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
             if [[ "$stack" == */dns/ && -z "$TF_VAR_cloudflare_api_token" ]]; then
               echo "No CLOUDFLARE_READ_TOKEN secret: dns plan skipped." | tee -a "$GITHUB_STEP_SUMMARY"
               continue

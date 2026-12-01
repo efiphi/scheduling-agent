@@ -1,0 +1,173 @@
+#!/bin/bash
+# Runs once, on the server's first boot (ADR-025). Oracle Linux 9 on an Always Free
+# Ampere A1 server: k3s's state lives on the boot volume, which stays with the server.
+#   1. turn off firewalld: k3s manages the packet filter itself, and the network's security
+#      list (network.tf) is the firewall in front of the server;
+#   2. install k3s at a pinned version, checked against its published SHA-256 (T20).
+set -euo pipefail
+exec > >(tee -a /var/log/scheduling-agent-boot.log) 2>&1
+
+# 1. firewalld would block the pods' traffic between each other (k3s's documented requirement).
+systemctl disable --now firewalld || true
+
+# 3. k3s, pinned and verified. No install script piped into a shell.
+curl -fsSL -o /usr/local/bin/k3s \
+  "https://github.com/k3s-io/k3s/releases/download/${replace(k3s_version, "+", "%2B")}/k3s-arm64"
+echo "${k3s_sha256}  /usr/local/bin/k3s" | sha256sum -c -
+chmod 0755 /usr/local/bin/k3s
+for tool in kubectl crictl ctr; do ln -sf /usr/local/bin/k3s "/usr/local/bin/$tool"; done
+
+# 4. The same node name every time, so a new instance continues the same cluster.
+cat > /etc/systemd/system/k3s.service <<'UNIT'
+[Unit]
+Description=k3s (scheduling-agent)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/k3s server \
+  --node-name sa-cloud \
+  --write-kubeconfig-mode 0600 \
+  --secrets-encryption
+KillMode=process
+Delegate=yes
+LimitNOFILE=1048576
+LimitNPROC=infinity
+TasksMax=infinity
+TimeoutStartSec=0
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now k3s
+
+# 5. A nightly database backup, kept on the server for 7 days. Copies off the server
+#    (Object Storage, free up to 20 GB) come in a follow-up (ADR-025); until then the owner
+#    can pull one with deploy/oracle/kube.sh.
+cat > /usr/local/bin/sa-backup <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+dir=/var/lib/sa-backup
+mkdir -p -m 0700 "$dir"
+file="$dir/scheduling_agent-$(date -u +%Y-%m-%dT%H%M%SZ).dump"
+/usr/local/bin/k3s kubectl -n scheduling-agent exec postgres-0 -- \
+  pg_dump -U postgres --format=custom scheduling_agent > "$file"
+# The custom format starts with "PGDMP"; anything else is an error, not a backup.
+[ "$(head -c 5 "$file")" = PGDMP ] || { rm -f "$file"; echo "not a pg_dump file" >&2; exit 1; }
+find "$dir" -name '*.dump' -mtime +7 -delete
+echo "saved $(basename "$file") ($(stat -c %s "$file") bytes)"
+SCRIPT
+chmod 0700 /usr/local/bin/sa-backup
+cat > /etc/systemd/system/sa-backup.service <<'UNIT'
+[Unit]
+Description=Back up the scheduling-agent database
+After=k3s.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/sa-backup
+UNIT
+cat > /etc/systemd/system/sa-backup.timer <<'UNIT'
+[Unit]
+Description=Nightly scheduling-agent database backup
+
+[Timer]
+# 03:30 in Israel; Persistent runs a missed backup when the server comes back.
+OnCalendar=*-*-* 01:30:00 UTC
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
+UNIT
+# 6. A cold start in steps (reboot or spot replacement). On one core, the ~45 pods that
+#    come back at once starve each other, health checks time out, and Kubernetes restarts
+#    them in a loop that never settles (seen 19.11: 100% CPU for 20 minutes). Started once
+#    the application runs, the monitoring tools take two minutes and no restarts. So: hold
+#    the monitoring tools and Argo CD until the application is up, then let Argo CD bring
+#    them back as they are in git.
+cat > /usr/local/bin/sa-boot-stagger <<'SCRIPT'
+#!/bin/bash
+# k3s can restart once more while it settles (seen 19.11: the API refused connections right
+# after the hold, and Argo CD was left stopped). So every step retries, and Argo CD is
+# brought back on any exit, even a failed one: without it nothing restores the rest.
+set -uo pipefail
+k() { /usr/local/bin/k3s kubectl --request-timeout=20s "$@"; }
+retry() { for _ in $(seq 60); do "$@" && return 0; sleep 5; done; return 1; }
+release() {
+  retry k -n argocd scale statefulset argocd-application-controller --replicas=1 >/dev/null
+  echo "Argo CD controller: $(k -n argocd get statefulset argocd-application-controller -o jsonpath='{.spec.replicas}')"
+}
+retry k get --raw /readyz >/dev/null
+trap release EXIT
+retry k -n argocd scale statefulset argocd-application-controller --replicas=0
+retry k -n observability scale deploy,statefulset --all --replicas=0
+echo "monitoring held; waiting for the application"
+for _ in $(seq 60); do
+  k -n scheduling-agent wait --for=condition=Available deploy --all --timeout=10s >/dev/null 2>&1 && break
+  sleep 5
+done
+echo "application up (or 10 minutes passed); Argo CD restores the rest from git"
+SCRIPT
+chmod 0700 /usr/local/bin/sa-boot-stagger
+cat > /etc/systemd/system/sa-boot-stagger.service <<'UNIT'
+[Unit]
+Description=Start the scheduling agent before its monitoring after a cold boot
+After=k3s.service
+Wants=k3s.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/sa-boot-stagger
+TimeoutStartSec=15min
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable sa-backup.timer sa-boot-stagger.service
+systemctl start sa-backup.timer
+# The first boot is a cold start too: run it now, without waiting here.
+systemctl start --no-block sa-boot-stagger.service
+
+# 7. Security updates, every day, unattended (as on AWS, step 6.6).
+dnf install -y -q dnf-automatic
+cat > /etc/dnf/automatic.conf <<'CONF'
+[commands]
+upgrade_type = security
+download_updates = yes
+apply_updates = yes
+random_sleep = 3600
+
+[emitters]
+emit_via = stdio
+CONF
+systemctl enable --now dnf-automatic.timer
+
+# A kernel or core-library fix takes effect only after a reboot: once a week, and only if
+# an installed update needs one (Sunday 04:00 Israel; the staged start above handles it).
+cat > /etc/systemd/system/sa-reboot-if-needed.service <<'UNIT'
+[Unit]
+Description=Reboot if a security update needs it
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'dnf needs-restarting -r >/dev/null || systemctl reboot'
+UNIT
+cat > /etc/systemd/system/sa-reboot-if-needed.timer <<'UNIT'
+[Unit]
+Description=Weekly reboot window for security updates
+
+[Timer]
+OnCalendar=Sun *-*-* 02:00:00 UTC
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now sa-reboot-if-needed.timer
+echo "boot done"

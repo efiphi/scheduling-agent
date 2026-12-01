@@ -57,8 +57,10 @@ resource "oci_core_instance" "server" {
   metadata = {
     ssh_authorized_keys = trimspace(file(pathexpand(var.ssh_public_key_path)))
     user_data = base64encode(templatefile("${path.module}/user-data.sh.tftpl", {
-      k3s_version = var.k3s_version
-      k3s_sha256  = var.k3s_sha256
+      k3s_version      = var.k3s_version
+      k3s_sha256       = var.k3s_sha256
+      backup_namespace = data.oci_objectstorage_namespace.main.namespace
+      backup_bucket    = local.backup_bucket
     }))
   }
 

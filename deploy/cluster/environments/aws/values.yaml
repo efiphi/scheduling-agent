@@ -1,6 +1,7 @@
 # The cloud server's values (ADR-023), applied after environments/k3d/values.yaml, which
 # carries the image digests. Only what differs from k3d is here; secrets are sealed in
-# deploy/cluster/secrets/aws with this cluster's own key.
+# deploy/cluster/secrets/oracle with this cluster's own key. Since ADR-025 the AWS server is
+# gone; these values are the shared cloud layer under oracle/values.yaml.
 
 # One 4 GiB server runs everything (ADR-023). Every Python process uses about 80Mi but
 # reserves 192-256Mi, which adds up to more than the server has; reserve 128Mi each instead.

@@ -1,15 +1,14 @@
 name: Terraform
 
-# Checks every Terraform stack in infra/terraform (ADR-023): formatting, validity, a security
-# scan, and a plan against the real account. CI never applies: it can read AWS, not change it.
-# Applying stays a manual step from the owner's own login.
+# Checks every Terraform stack in infra/terraform (ADR-025): formatting, validity and a
+# security scan. CI holds no cloud credentials at all, so it cannot plan or apply: both stay
+# manual steps from the owner's own login (the Oracle API key never leaves ~/.oci).
 on:
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
-  id-token: write # an OIDC token for AWS: no stored key anywhere
 
 concurrency:
   group: terraform-${{ github.ref }}
@@ -24,8 +23,6 @@ env:
 jobs:
   terraform:
     name: Terraform (fmt, validate, Trivy, plan)
-    # A fork's pull request gets no OIDC token for our role, so it is skipped.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -70,42 +67,13 @@ jobs:
         if: steps.changes.outputs.relevant == 'true'
         run: trivy config --quiet --exit-code 1 --severity HIGH,CRITICAL infra/terraform
 
-      - name: AWS login with the read-only plan role (OIDC)
-        if: steps.changes.outputs.relevant == 'true'
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
-        with:
-          role-to-assume: arn:aws:iam::571771087482:role/github-terraform-plan
-          aws-region: eu-central-1
-
-      # The budget's alert address stays out of the public repository, so it comes from a
-      # repository secret; a placeholder would show up in every plan as a change.
-      - name: Validate and plan each stack
+      - name: Validate each stack
         if: steps.changes.outputs.relevant == 'true'
         env:
-          TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
-          # Optional: a Cloudflare token that can only read the zone. Without it the dns stack
-          # is still checked (fmt, Trivy, validate), just not planned.
-          TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
           TF_IN_AUTOMATION: "1"
         run: |
           for stack in infra/terraform/*/; do
             echo "## $stack" >> "$GITHUB_STEP_SUMMARY"
-            if [[ "$stack" == */oracle/ ]]; then
-              terraform -chdir="$stack" init -input=false -lockfile=readonly -backend=false
-            else
-              terraform -chdir="$stack" init -input=false -lockfile=readonly
-            fi
+            terraform -chdir="$stack" init -input=false -lockfile=readonly -backend=false
             terraform -chdir="$stack" validate
-            if [[ "$stack" == */oracle/ ]]; then
-              # CI holds no Oracle credentials (ADR-025): the owner's API key never leaves
-              # ~/.oci. The stack is still checked: fmt, Trivy, validate.
-              echo "Oracle: no CI credentials, plan skipped." | tee -a "$GITHUB_STEP_SUMMARY"
-              continue
-            fi
-            if [[ "$stack" == */dns/ && -z "$TF_VAR_cloudflare_api_token" ]]; then
-              echo "No CLOUDFLARE_READ_TOKEN secret: dns plan skipped." | tee -a "$GITHUB_STEP_SUMMARY"
-              continue
-            fi
-            terraform -chdir="$stack" plan -input=false -lock=false -no-color | tee plan.txt
-            grep -E '^(Plan:|No changes)' plan.txt >> "$GITHUB_STEP_SUMMARY" || true
           done

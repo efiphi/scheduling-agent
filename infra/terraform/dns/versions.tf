@@ -2,29 +2,17 @@ terraform {
   required_version = "~> 1.17.0"
 
   required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "6.71.0"
-    }
     cloudflare = {
       source  = "cloudflare/cloudflare"
       version = "5.28.1"
     }
   }
 
-  backend "s3" {
-    bucket       = "sa-tfstate-571771087482"
-    key          = "dns/terraform.tfstate"
-    region       = "eu-central-1"
-    encrypt      = true
-    use_lockfile = true
-  }
+  # Local, git-ignored, like the Oracle stack's (ADR-025): the S3 state bucket went with AWS.
+  # It holds only two DNS records and no secrets; the Cloudflare token comes from the env.
+  backend "local" {}
 }
 
-# Only to read the cloud stack's state (the server's address).
-provider "aws" {
-  region = var.region
-}
 
 # A token scoped to this one zone, DNS edit only (deploy/compose/.env, never committed).
 provider "cloudflare" {

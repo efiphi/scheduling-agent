@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react";
 
+import type { Refusal } from "../domain/actions";
 import { buttonClass } from "./styles";
 
 // Small building blocks shared by the screens, so every screen looks and behaves the same.
@@ -11,7 +12,7 @@ export const NOT_CONNECTED = "יחובר בשכבה 1";
 export function Card({ title, children, subtitle }: { title: string; children: ReactNode; subtitle?: ReactNode }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="mb-3.5 rounded-[var(--radius-card)] border border-line bg-surface p-4">
+    <section aria-labelledby={id} className="mb-4 rounded-card border border-line bg-surface p-4">
       <h2 id={id} className="text-base font-semibold">
         {title}
       </h2>
@@ -23,7 +24,7 @@ export function Card({ title, children, subtitle }: { title: string; children: R
 
 export function Empty({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-[var(--radius-card)] border border-dashed border-line-strong bg-surface/60 px-4 py-8 text-center text-muted">
+    <p className="rounded-card border border-dashed border-line-strong bg-surface/60 px-4 py-8 text-center text-muted">
       {children}
     </p>
   );
@@ -60,7 +61,7 @@ export function Notice({ tone, children }: { tone: "ok" | "warn" | "danger"; chi
     danger: "bg-danger-bg text-danger",
   };
   return (
-    <p role={tone === "ok" ? "status" : "alert"} className={`mb-4 rounded-xl px-3 py-2.5 text-sm ${tones[tone]}`}>
+    <p role={tone === "ok" ? "status" : "alert"} className={`mb-4 rounded-control px-3 py-3 text-sm ${tones[tone]}`}>
       {children}
     </p>
   );
@@ -76,6 +77,7 @@ export function Icon({ name, className = "size-5" }: { name: IconName; className
 }
 
 const icons = {
+  home: <path d="M4 10.5 12 4l8 6.5V19a1 1 0 01-1 1h-4.5v-5.5h-5V20H5a1 1 0 01-1-1z" />,
   queue: (
     <>
       <path d="M9 11l3 3 8-8" />
@@ -157,8 +159,46 @@ export function IconTile({ name, tone = "accent" }: { name: IconName; tone?: "ac
     muted: "bg-line-soft text-muted",
   };
   return (
-    <span className={`flex size-9 flex-none items-center justify-center rounded-xl ${tones[tone]}`}>
+    <span className={`flex size-9 flex-none items-center justify-center rounded-control ${tones[tone]}`}>
       <Icon name={name} className="size-[18px]" />
     </span>
+  );
+}
+
+/**
+ * Why something was refused, the way the server explained it (shared/refusals.py, E13):
+ * what happened, what to do now, and the rule behind it with its threat ID. The texts are
+ * fixed strings from the server's code, never content from an email.
+ */
+export function RefusalNotice({ refusal, compact = false }: { refusal: Refusal; compact?: boolean }) {
+  return (
+    <div role="alert" className={`flex flex-col gap-2 rounded-control bg-danger-bg px-3 py-3 text-sm ${compact ? "" : "mb-3"}`}>
+      <p className="font-semibold text-danger">{refusal.title}</p>
+      <p className="text-ink-soft">{refusal.detail}</p>
+      <p className="flex items-start gap-2 text-caption text-muted">
+        <Icon name="shield" className="mt-0.5 size-3.5 shrink-0" />
+        <span>
+          <span className="font-semibold">למה: </span>
+          {refusal.rule}
+          {refusal.threat && <ThreatTag id={refusal.threat} className="ms-2" />}
+        </span>
+      </p>
+    </div>
+  );
+}
+
+/**
+ * The product's signature: the ID of the threat or failure a rule guards against
+ * (docs/02-threat-model.md), set like a keycap. Shown only where a security rule acted.
+ */
+export function ThreatTag({ id, className = "" }: { id: string; className?: string }) {
+  return (
+    <bdi
+      dir="ltr"
+      title={`מזהה במודל האיומים: ${id}`}
+      className={`inline-flex h-5 items-center rounded-[4px] border border-line-strong bg-surface px-1.5 font-mono text-xs leading-none text-ink-soft shadow-[inset_0_-1px_0_var(--color-line)] ${className}`}
+    >
+      {id}
+    </bdi>
   );
 }

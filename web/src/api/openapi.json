@@ -149,6 +149,84 @@
         "title": "BackupNumbersIn",
         "type": "object"
       },
+      "DashboardOut": {
+        "properties": {
+          "approvals_web": {
+            "title": "Approvals Web",
+            "type": "integer"
+          },
+          "approvals_whatsapp": {
+            "title": "Approvals Whatsapp",
+            "type": "integer"
+          },
+          "approved": {
+            "title": "Approved",
+            "type": "integer"
+          },
+          "booked": {
+            "title": "Booked",
+            "type": "integer"
+          },
+          "conversations": {
+            "title": "Conversations",
+            "type": "integer"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "filtered_emails_week": {
+            "title": "Filtered Emails Week",
+            "type": "integer"
+          },
+          "median_minutes_to_approve": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Minutes To Approve"
+          },
+          "proposals": {
+            "title": "Proposals",
+            "type": "integer"
+          },
+          "security": {
+            "items": {
+              "$ref": "#/components/schemas/SecurityGroupOut"
+            },
+            "title": "Security",
+            "type": "array"
+          },
+          "security_total": {
+            "title": "Security Total",
+            "type": "integer"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "waiting",
+          "conversations",
+          "proposals",
+          "approved",
+          "booked",
+          "approvals_web",
+          "approvals_whatsapp",
+          "median_minutes_to_approve",
+          "security",
+          "security_total",
+          "filtered_emails_week"
+        ],
+        "title": "DashboardOut",
+        "type": "object"
+      },
       "Done": {
         "properties": {
           "status": {
@@ -243,6 +321,16 @@
           "kind": {
             "title": "Kind",
             "type": "string"
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefusalOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "title": "Status",
@@ -462,6 +550,10 @@
             "title": "Is Admin",
             "type": "boolean"
           },
+          "spend_cap_reached": {
+            "title": "Spend Cap Reached",
+            "type": "boolean"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -477,6 +569,7 @@
           "is_admin",
           "google_status",
           "whatsapp_verified",
+          "spend_cap_reached",
           "csrf_token"
         ],
         "title": "Me",
@@ -505,6 +598,73 @@
           "created_at"
         ],
         "title": "QuestionOut",
+        "type": "object"
+      },
+      "RefusalOut": {
+        "description": "Why something was refused, from the fixed catalog in shared.refusals (E13).",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "rule": {
+            "title": "Rule",
+            "type": "string"
+          },
+          "threat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threat"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "title",
+          "detail",
+          "rule",
+          "threat"
+        ],
+        "title": "RefusalOut",
+        "type": "object"
+      },
+      "SecurityGroupOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "threats": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Threats",
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "count",
+          "threats"
+        ],
+        "title": "SecurityGroupOut",
         "type": "object"
       },
       "SecurityOut": {
@@ -536,6 +696,144 @@
           "backup_numbers"
         ],
         "title": "SecurityOut",
+        "type": "object"
+      },
+      "SettingsIn": {
+        "additionalProperties": false,
+        "properties": {
+          "buffer_minutes": {
+            "maximum": 120.0,
+            "minimum": 0.0,
+            "title": "Buffer Minutes",
+            "type": "integer"
+          },
+          "default_duration_minutes": {
+            "maximum": 240.0,
+            "minimum": 10.0,
+            "title": "Default Duration Minutes",
+            "type": "integer"
+          },
+          "end_of_workday": {
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "End Of Workday",
+            "type": "string"
+          },
+          "time_zone": {
+            "maxLength": 64,
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "work_days": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Work Days",
+            "type": "array"
+          },
+          "work_end": {
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Work End",
+            "type": "string"
+          },
+          "work_start": {
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Work Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "time_zone",
+          "work_days",
+          "work_start",
+          "work_end",
+          "end_of_workday",
+          "buffer_minutes",
+          "default_duration_minutes"
+        ],
+        "title": "SettingsIn",
+        "type": "object"
+      },
+      "SettingsOut": {
+        "properties": {
+          "buffer_minutes": {
+            "maximum": 120.0,
+            "minimum": 0.0,
+            "title": "Buffer Minutes",
+            "type": "integer"
+          },
+          "default_duration_minutes": {
+            "maximum": 240.0,
+            "minimum": 10.0,
+            "title": "Default Duration Minutes",
+            "type": "integer"
+          },
+          "end_of_workday": {
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "End Of Workday",
+            "type": "string"
+          },
+          "time_zone": {
+            "maxLength": 64,
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated Via"
+          },
+          "work_days": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Work Days",
+            "type": "array"
+          },
+          "work_end": {
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Work End",
+            "type": "string"
+          },
+          "work_start": {
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Work Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "time_zone",
+          "work_days",
+          "work_start",
+          "work_end",
+          "end_of_workday",
+          "buffer_minutes",
+          "default_duration_minutes",
+          "updated_at",
+          "updated_via"
+        ],
+        "title": "SettingsOut",
         "type": "object"
       },
       "SlotOut": {
@@ -1356,6 +1654,64 @@
         "summary": "Logout"
       }
     },
+    "/dashboard": {
+      "get": {
+        "operationId": "get_dashboard_dashboard_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 90,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sa_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sa Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Dashboard"
+      }
+    },
     "/healthz": {
       "get": {
         "description": "Liveness only: no version or dependency details for an unauthenticated caller.",
@@ -2093,6 +2449,123 @@
           }
         },
         "summary": "Logout Everywhere"
+      }
+    },
+    "/settings": {
+      "get": {
+        "operationId": "get_settings_settings_get",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "sa_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sa Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Settings"
+      },
+      "put": {
+        "description": "Only the signed-in owner, with a CSRF token, changes settings (invariant 9, T4).",
+        "operationId": "put_settings_settings_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-csrf-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sa_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sa Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Settings"
       }
     },
     "/whatsapp/verify": {

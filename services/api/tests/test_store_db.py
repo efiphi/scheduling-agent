@@ -2,6 +2,8 @@
 
 import json
 from collections.abc import Iterator
+from dataclasses import replace
+from datetime import UTC, datetime, time, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -58,7 +60,7 @@ def test_approve_records_a_single_use_approval(
     action = add_action(owner, a)
     store = SqlApiStore(api)
     assert store.approve(a, action, HASH) is ApproveResult.APPROVED
-    assert store.approve(a, action, HASH) is ApproveResult.NOT_PENDING
+    assert store.approve(a, action, HASH) is ApproveResult.ALREADY_APPROVED
     with owner.begin() as conn:
         approvals = conn.execute(
             text("SELECT content_hash, channel FROM app.approvals WHERE action_id = :a"),
@@ -149,3 +151,73 @@ def test_history_as_the_api_role(api: Engine, owner: Engine, two_users: tuple[UU
     assert set(items) == {approved, rejected}  # never user B's (T13)
     assert (items[approved].status, items[approved].channel) == ("approved", "whatsapp")
     assert (items[rejected].status, items[rejected].channel) == ("rejected", None)
+
+
+def test_settings_update_is_audited_and_isolated_per_user(
+    api: Engine, owner: Engine, two_users: tuple[UUID, UUID]
+) -> None:
+    a, b = two_users
+    with owner.begin() as conn:  # like accept_invite: every user starts with a settings row
+        for uid in (a, b):
+            conn.execute(text("INSERT INTO app.settings (user_id) VALUES (:u)"), {"u": uid})
+    store = SqlApiStore(api)
+    defaults = store.settings(a)
+    assert (defaults.work_start, defaults.end_of_workday) == (time(9, 0), time(18, 0))
+    wanted = replace(defaults, end_of_workday=time(21, 0), buffer_minutes=10)
+    saved = store.update_settings(a, wanted, via="web")
+    assert saved.end_of_workday == time(21, 0) and saved.updated_via == "web"
+    # Saving the same values again changes nothing and writes no second audit row.
+    store.update_settings(a, wanted, via="web")
+    # The other user's settings are untouched (T13).
+    assert store.settings(b).end_of_workday == time(18, 0)
+    with owner.begin() as conn:
+        rows = (
+            conn.execute(
+                text(
+                    "SELECT details FROM app.audit_log"
+                    " WHERE user_id = :u AND action = 'settings_changed'"
+                ),
+                {"u": a},
+            )
+            .scalars()
+            .all()
+        )
+    assert len(rows) == 1
+    assert rows[0]["changed"] == {"end_of_workday": "21:00", "buffer_minutes": 10}
+
+
+def test_e7_an_expired_action_reads_as_expired_everywhere(
+    api: Engine, owner: Engine, two_users: tuple[UUID, UUID]
+) -> None:
+    a, _ = two_users
+    live, stale = add_action(owner, a), add_action(owner, a, expires_in_minutes=-1)
+    store = SqlApiStore(api)
+    assert [x.action_id for x in store.actions(a, "pending")] == [live]
+    assert [x.action_id for x in store.actions(a, "expired")] == [stale]
+    assert store.action(a, stale).status == "expired"  # type: ignore[union-attr]
+    assert not store.reject(a, stale)  # an expired action is not rejected after the fact
+    assert [(h.action_id, h.status) for h in store.history(a, 10)] == [(stale, "expired")]
+
+
+def test_dashboard_counts_only_this_users_rows(
+    api: Engine, owner: Engine, two_users: tuple[UUID, UUID]
+) -> None:
+    a, b = two_users
+    mine, theirs = add_action(owner, a), add_action(owner, b)
+    add_action(owner, a, expires_in_minutes=-1)
+    store = SqlApiStore(api)
+    assert store.approve(a, mine, HASH) is ApproveResult.APPROVED
+    assert store.approve(b, theirs, HASH) is ApproveResult.APPROVED
+    with owner.begin() as conn:
+        for uid in (a, b):
+            conn.execute(
+                text(
+                    "INSERT INTO app.security_events (user_id, kind, details)"
+                    " VALUES (:u, 'policy_guard_rejected', '{}')"
+                ),
+                {"u": uid},
+            )
+    d = store.dashboard(a, datetime.now(UTC) - timedelta(days=30))
+    assert (d.waiting, d.approved, d.approvals_by_channel) == (0, 1, {"web": 1})
+    assert d.security_events == {"policy_guard_rejected": 1}  # not the other user's (T13)
+    assert d.median_minutes_to_approve is not None

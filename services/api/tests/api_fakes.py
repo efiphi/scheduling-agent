@@ -1,13 +1,24 @@
 """In-memory stand-ins for Google, Redis and the database. Synthetic data only."""
 
-from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, time, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 from api.google_login import Identity, LoginError
 from api.sessions import LoginState, Session, SessionData, new_token
-from api.store import Action, AdminUser, ApproveResult, HistoryItem, Invite, Question, User
+from api.store import (
+    DECIDED_RESULT,
+    Action,
+    AdminUser,
+    ApproveResult,
+    Dashboard,
+    HistoryItem,
+    Invite,
+    Question,
+    SchedulingSettings,
+    User,
+)
 
 USER_EMAIL = "demo-user@example.com"
 HASH = "sha256:" + "a" * 64
@@ -67,6 +78,25 @@ class FakeSessions:
         return len(mine)
 
 
+# The table's server defaults (db.models.Settings), for users the fake never saved settings for.
+DEFAULT_SETTINGS = SchedulingSettings(
+    time_zone="Asia/Jerusalem",
+    work_days=(0, 1, 2, 3, 4),
+    work_start=time(9, 0),
+    work_end=time(18, 0),
+    end_of_workday=time(18, 0),
+    buffer_minutes=15,
+    default_duration_minutes=30,
+)
+
+
+def _effective(a: Action) -> Action:
+    """Like the SQL store: a pending action whose time passed reads as expired (E7)."""
+    if a.status == "pending" and a.expires_at <= datetime.now(UTC):
+        return Action(**{**a.__dict__, "status": "expired"})
+    return a
+
+
 @dataclass
 class FakeStore:
     users: dict[UUID, User] = field(default_factory=dict)
@@ -76,6 +106,8 @@ class FakeStore:
     audits: list[tuple[UUID, str]] = field(default_factory=list)
     numbers: dict[UUID, str] = field(default_factory=dict)
     backups: dict[UUID, list[str]] = field(default_factory=dict)
+    saved_settings: dict[UUID, SchedulingSettings] = field(default_factory=dict)
+    dashboard_events: dict[str, int] = field(default_factory=dict)
     stop_hashes: dict[UUID, str] = field(default_factory=dict)
     paused: list[tuple[UUID, str]] = field(default_factory=list)
     events: list[tuple[UUID | None, str]] = field(default_factory=list)
@@ -111,13 +143,12 @@ class FakeStore:
         return self.users.get(user_id)
 
     def actions(self, user_id: UUID, status: str) -> list[Action]:
-        return [
-            a for owner, a in self.actions_by_id.values() if owner == user_id and a.status == status
-        ]
+        mine = [_effective(a) for owner, a in self.actions_by_id.values() if owner == user_id]
+        return [a for a in mine if a.status == status]
 
     def action(self, user_id: UUID, action_id: UUID) -> Action | None:
         owner, found = self.actions_by_id.get(action_id, (None, None))
-        return found if owner == user_id else None
+        return _effective(found) if found is not None and owner == user_id else None
 
     def approve(
         self, user_id: UUID, action_id: UUID, content_hash: str, channel: str = "web"
@@ -126,7 +157,7 @@ class FakeStore:
         if found is None:
             return ApproveResult.NOT_FOUND
         if found.status != "pending":
-            return ApproveResult.NOT_PENDING
+            return DECIDED_RESULT.get(found.status, ApproveResult.ALREADY_APPROVED)
         if found.expires_at <= datetime.now(UTC):
             return ApproveResult.EXPIRED
         if content_hash != found.content_hash:
@@ -142,7 +173,7 @@ class FakeStore:
     def reject(self, user_id: UUID, action_id: UUID) -> bool:
         found = self.action(user_id, action_id)
         if found is None or found.status != "pending":
-            return False
+            return False  # an expired action reads as "expired" here, like in SQL
         self.actions_by_id[action_id] = (
             user_id,
             Action(**{**found.__dict__, "status": "rejected"}),
@@ -154,9 +185,9 @@ class FakeStore:
 
     def history(self, user_id: UUID, limit: int) -> list[HistoryItem]:
         done = [
-            a
+            _effective(a)
             for owner, a in self.actions_by_id.values()
-            if owner == user_id and a.status != "pending"
+            if owner == user_id and _effective(a).status != "pending"
         ]
         return [
             HistoryItem(
@@ -200,6 +231,34 @@ class FakeStore:
             return False
         self.numbers[user_id] = number
         return True
+
+    def dashboard(self, user_id: UUID, since: datetime) -> Dashboard:
+        mine = [_effective(a) for owner, a in self.actions_by_id.values() if owner == user_id]
+        return Dashboard(
+            waiting=sum(a.status == "pending" for a in mine),
+            conversations=0,
+            proposals=sum(a.kind == "reply_with_slots" for a in mine),
+            approved=len([a for a in mine if a.action_id in self.approvals]),
+            booked=0,
+            approvals_by_channel={
+                c: sum(1 for a in mine if self.channels.get(a.action_id) == c)
+                for c in set(self.channels.values())
+            },
+            median_minutes_to_approve=None,
+            security_events=dict(self.dashboard_events),
+            filtered_emails_week=0,
+        )
+
+    def settings(self, user_id: UUID) -> SchedulingSettings:
+        return self.saved_settings.get(user_id, DEFAULT_SETTINGS)
+
+    def update_settings(
+        self, user_id: UUID, new: SchedulingSettings, via: str
+    ) -> SchedulingSettings:
+        saved = replace(new, updated_at=datetime.now(UTC), updated_via=via)
+        self.saved_settings[user_id] = saved
+        self.audit(user_id, "settings_changed", {"via": via})
+        return saved
 
     def backup_numbers(self, user_id: UUID) -> list[str]:
         return sorted(self.backups.get(user_id, []))
@@ -304,6 +363,9 @@ class FakeRedis:
 
     def getdel(self, name: str) -> str | None:
         return self.values.pop(name, None)
+
+    def exists(self, name: str) -> int:
+        return int(name in self.values)
 
     # Counters and a pipeline, for the alert relay's hourly cap. Expiry is not modelled.
     def pipeline(self) -> "FakeRedis":

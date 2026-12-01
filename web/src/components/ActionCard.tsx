@@ -3,9 +3,9 @@ import { Link } from "react-router";
 
 import { useDataSource } from "../data/context";
 
-import { actionKindLabel, type IncomingEmail, type PendingAction } from "../domain/actions";
+import { actionKindLabel, type IncomingEmail, type PendingAction, type Refusal } from "../domain/actions";
 import { formatDateTime } from "../lib/time";
-import { Icon, IconTile, PendingButton, type IconName } from "./ui";
+import { Icon, IconTile, PendingButton, RefusalNotice, type IconName } from "./ui";
 import { buttonClass } from "./styles";
 import { SlotTime } from "./SlotTime";
 
@@ -28,10 +28,10 @@ export function ActionCard({
   return (
     <article
       aria-labelledby={`action-${action.id}-title`}
-      className={`flex flex-col gap-3.5 rounded-[var(--radius-card)] border bg-surface p-4 shadow-[var(--shadow-card)] ${border} ${expired ? "opacity-75" : ""}`}
+      className={`flex flex-col gap-4 rounded-card border bg-surface p-4 shadow-card ${border} ${expired ? "opacity-75" : ""}`}
     >
       {/* The validity sits under the title, so a long date never squeezes the title. */}
-      <header className="flex items-center gap-2.5">
+      <header className="flex items-center gap-3">
         <IconTile name={kindIcon[action.kind]} />
         <div className="min-w-0">
           <h2 id={`action-${action.id}-title`} className="text-base leading-snug font-semibold">
@@ -45,7 +45,7 @@ export function ActionCard({
 
       {failed && (
         // E13: no failure disappears silently; the reason is in plain language.
-        <p role="alert" className="flex gap-2.5 rounded-xl bg-danger-bg px-3 py-2.5 text-sm leading-relaxed text-danger">
+        <p role="alert" className="flex gap-3 rounded-control bg-danger-bg px-3 py-3 text-sm leading-relaxed text-danger">
           <Icon name="warning" className="mt-0.5 size-[18px] flex-none" />
           <span>
             <span className="font-semibold">נכשל: </span>
@@ -56,13 +56,13 @@ export function ActionCard({
 
       {expired && (
         // E7: an expired action is locked; it can only go back to the queue as a new pending action.
-        <p role="status" className="rounded-xl bg-sunken px-3 py-2.5 text-sm text-ink-soft">
+        <p role="status" className="rounded-control bg-sunken px-3 py-3 text-sm text-ink-soft">
           הפעולה פגה. אפשר להחזיר אותה לתור.
         </p>
       )}
 
       {action.anomalyReason && (
-        <p role="note" className="flex gap-2.5 rounded-xl bg-warn-bg px-3 py-2.5 text-sm leading-relaxed text-warn-ink">
+        <p role="note" className="flex gap-3 rounded-control bg-warn-bg px-3 py-3 text-sm leading-relaxed text-warn-ink">
           <Icon name="warning" className="mt-0.5 size-[18px] flex-none text-warn-icon" />
           <span>
             <span className="font-semibold">בקשה חריגה: </span>
@@ -75,19 +75,19 @@ export function ActionCard({
 
       {action.recipients.length > 0 && (
         <section aria-label="נמענים" className="flex flex-col gap-2">
-          <p className="text-[0.8125rem] text-muted">נמענים</p>
+          <p className="text-caption text-muted">נמענים</p>
           <ul className="flex flex-wrap gap-2">
             {action.recipients.map((r) => (
               <li
                 key={r.email}
-                className={`flex flex-wrap items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[0.8125rem] ${
+                className={`flex flex-wrap items-center gap-2 rounded-control border px-3 py-1.5 text-caption ${
                   r.isNew ? "border-danger-line bg-danger-bg" : "border-line"
                 }`}
               >
                 {r.contactName && <span className="font-medium">{r.contactName}</span>}
                 <bdi className={r.contactName ? "text-muted" : ""}>{r.email}</bdi>
                 {r.isNew && (
-                  <span className="rounded-md bg-danger px-1.5 py-px text-[0.6875rem] font-semibold text-white">נמען חדש</span>
+                  <span className="rounded-md bg-danger px-1.5 py-px text-xs font-semibold text-white">נמען חדש</span>
                 )}
               </li>
             ))}
@@ -97,10 +97,10 @@ export function ActionCard({
 
       {action.slots.length > 0 && (
         <section aria-label="מועדים" className="flex flex-col gap-2">
-          <p className="text-[0.8125rem] text-muted">מועדים</p>
+          <p className="text-caption text-muted">מועדים</p>
           <ul className="flex flex-col gap-2">
             {action.slots.map((s) => (
-              <li key={s.start} className="rounded-xl border border-line px-3 py-2.5 text-[0.9375rem] font-medium">
+              <li key={s.start} className="rounded-control border border-line px-3 py-3 text-body font-medium">
                 <SlotTime slot={s} />
               </li>
             ))}
@@ -109,7 +109,7 @@ export function ActionCard({
       )}
 
       {action.draft && (
-        <details className="group rounded-xl border border-line">
+        <details className="group rounded-control border border-line">
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-sm font-medium">
             הטיוטה המלאה
             <Icon name="chevron" className="size-4 text-muted transition-transform group-open:-rotate-90" />
@@ -121,7 +121,7 @@ export function ActionCard({
       )}
 
       {action.flaggedSentences.length > 0 && (
-        <section aria-label="משפטים שחורגים מתיאום" className="rounded-xl bg-warn-bg px-3 py-2.5 text-sm text-warn-ink">
+        <section aria-label="משפטים שחורגים מתיאום" className="rounded-control bg-warn-bg px-3 py-3 text-sm text-warn-ink">
           <p className="font-semibold">משפטים שחורגים מתיאום מועדים:</p>
           <ul className="mt-1 list-disc ps-5">
             {action.flaggedSentences.map((s) => (
@@ -150,7 +150,7 @@ const kindIcon: Record<PendingAction["kind"], IconName> = {
 // All of it is plain text (T19, T31).
 function IncomingEmailDetails({ email }: { email: IncomingEmail }) {
   return (
-    <section aria-label="המייל שהתקבל" className="flex flex-col gap-1.5 rounded-2xl bg-sunken p-3 text-sm">
+    <section aria-label="המייל שהתקבל" className="flex flex-col gap-2 rounded-control bg-sunken p-3 text-sm">
       <p>
         <span className="text-muted">מאת </span>
         <bdi className="font-medium">{email.sender}</bdi>
@@ -173,11 +173,13 @@ function IncomingEmailDetails({ email }: { email: IncomingEmail }) {
   );
 }
 
-const decisionErrors: Record<string, string> = {
-  hash_mismatch: "התוכן השתנה מאז שהוצג. רעננו את הדף.",
-  expired: "הפעולה פגה.",
-  not_pending: "הפעולה כבר טופלה.",
-  "the agent is paused": "הסוכן מושהה.",
+
+const unexplained: Refusal = {
+  code: "unknown",
+  title: "ההחלטה לא נקלטה",
+  detail: "משהו השתבש בדרך לשרת, ושום דבר לא נשלח. רעננו ונסו שוב.",
+  rule: "בלי תשובה ברורה מהשרת, שום דבר לא נחשב מאושר.",
+  threat: null,
 };
 
 // Approve sends the content hash of exactly this card: the server refuses if the content
@@ -191,24 +193,21 @@ function ActionButtons({
 }) {
   const source = useDataSource();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const [refusal, setRefusal] = useState<Refusal>();
 
   async function decide(decision: "approved" | "rejected") {
     setBusy(true);
-    setError(undefined);
+    setRefusal(undefined);
     const result = decision === "approved" ? await source.approve(action.id, action.contentHash) : await source.reject(action.id);
     setBusy(false);
     if (result.ok) onDecided?.(action.id, decision);
-    else setError(decisionErrors[result.reason] ?? "הפעולה נכשלה. נסו שוב.");
+    // The server explains every refusal (E13); anything else gets an honest generic one.
+    else setRefusal(result.refusal ?? unexplained);
   }
 
   return (
     <>
-      {error && (
-        <p role="alert" className="rounded-xl bg-danger-bg px-3 py-2 text-sm text-danger">
-          {error}
-        </p>
-      )}
+      {refusal && <RefusalNotice refusal={refusal} compact />}
       <div className="flex gap-2">
         <button type="button" disabled={busy} onClick={() => void decide("approved")} className={`${buttonClass.primary} flex-[2] px-3`}>
           אשר

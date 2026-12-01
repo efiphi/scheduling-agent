@@ -74,14 +74,14 @@ export function AdminUsersPage() {
             כתובת המייל של המוזמן
           </label>
           <input id="invite-email" type="email" required dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)}
-            placeholder="name@gmail.com" className="min-h-12 min-w-0 flex-1 rounded-xl border border-line-strong bg-surface px-3" />
+            placeholder="name@gmail.com" className="min-h-12 min-w-0 flex-1 rounded-control border border-line-strong bg-surface px-3" />
           <button type="submit" className={buttonClass.primary}>
             הזמן
           </button>
         </form>
 
         {link && (
-          <div className="mt-4 flex flex-col gap-3 rounded-2xl bg-accent-tint p-3 text-sm">
+          <div className="mt-4 flex flex-col gap-3 rounded-control bg-accent-tint p-3 text-sm">
             <p className="font-semibold">הקישור מוכן. הוא מוצג רק עכשיו, אז העתק ושלח אותו למוזמן.</p>
             <p dir="ltr" className="rounded-lg bg-surface px-2 py-1.5 font-mono text-xs break-all">
               {link}

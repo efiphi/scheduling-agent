@@ -46,7 +46,7 @@ from google_gateway.gmail_sender import MailSender, build_message
 from google_gateway.mail_store import MailStore
 from google_gateway.pending_action import content_hash
 from google_gateway.token_crypto import EncryptedToken
-from shared import log, metrics, tracing
+from shared import log, metrics, refusals, tracing
 from shared.messages import Interval
 from shared.streams import APPROVED_ACTIONS
 
@@ -55,14 +55,9 @@ _tracer = tracing.tracer(__name__)
 
 GROUP = "gateway"
 BLOCK_MS = 5_000
+# How often the executor looks for approved actions that never reached the stream.
+SWEEP_SECONDS = 300
 LOCK_SECONDS = 120
-
-QUESTIONS = {
-    "slot_taken": (
-        "אחד המועדים שאישרת כבר לא פנוי, ולכן המייל לא נשלח. כדאי לבקש מהסוכן מועדים חדשים."
-    ),
-    "default": "שליחת המייל שאישרת נכשלה. שום דבר לא נשלח. כדאי לבדוק את הפעולה בהיסטוריה.",
-}
 
 
 @dataclass(frozen=True)
@@ -94,6 +89,10 @@ class ExecutionStore(Protocol):
 
     def security_event(self, user_id: UUID, kind: str, details: dict[str, Any]) -> None: ...
 
+    def stranded(self, user_id: UUID) -> list[UUID]:
+        """Approved actions whose approval was never used, decided over two minutes ago."""
+        ...
+
 
 OpenSender = Callable[[UUID, EncryptedToken], MailSender]
 OpenWriter = Callable[[UUID, EncryptedToken], CalendarWriter]
@@ -108,6 +107,20 @@ class Executor:
     open_sender: OpenSender
     open_writer: OpenWriter
     lock: UserLock
+
+    def sweep(self) -> list[tuple[UUID, str]]:
+        """Run approved actions that never reached the stream (E13).
+
+        The api saves the approval, then puts the action id on the stream. If Redis failed in
+        between, the action stayed "approved" and nothing would ever send it. execute() is
+        safe to repeat: it re-checks everything under the user's lock, so an action the
+        stream also delivers is not sent twice (E8).
+        """
+        done: list[tuple[UUID, str]] = []
+        for user_id in self.mail.users_to_poll():
+            for action_id in self.store.stranded(user_id):
+                done.append((action_id, self.execute(user_id, action_id)))
+        return done
 
     def execute(self, user_id: UUID, action_id: UUID) -> str:
         with self.lock(user_id) as locked:
@@ -236,7 +249,9 @@ class Executor:
             self.store.security_event(
                 user_id, f"execute_refused_{reason}", {"action_id": str(action_id)}
             )
-        question = QUESTIONS.get(reason, QUESTIONS["default"])
+        # The question explains what stopped it and the rule behind it (shared.refusals, E13).
+        r = refusals.for_failure(reason)
+        question = f"{r.title}. {r.detail}\nלמה: {r.rule}"
         self.store.failed(user_id, action_id, action.thread_id, reason, question)
         return f"failed_{reason}"
 
@@ -247,6 +262,21 @@ class Executor:
 class SqlExecutionStore:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
+
+    def stranded(self, user_id: UUID) -> list[UUID]:
+        with self._engine.begin() as conn:
+            set_user_context(conn, user_id)
+            rows = conn.execute(
+                text(
+                    "SELECT a.action_id FROM app.pending_actions AS a"
+                    " JOIN app.approvals AS p"
+                    " ON p.user_id = a.user_id AND p.action_id = a.action_id"
+                    " WHERE a.user_id = :u AND a.status = 'approved' AND p.used_at IS NULL"
+                    " AND a.decided_at < now() - interval '2 minutes'"
+                ),
+                {"u": user_id},
+            ).scalars()
+            return [UUID(str(r)) for r in rows]
 
     def load(self, user_id: UUID, action_id: UUID) -> Approved | None:
         with self._engine.begin() as conn:
@@ -423,8 +453,15 @@ def main() -> None:
     ensure_group(redis)
     metrics.observe_stream_backlog(redis, APPROVED_ACTIONS, GROUP)
     worker = executor(config)
+    next_sweep = 0.0
     while True:
         try:
+            if time.monotonic() >= next_sweep:
+                for action_id, outcome in worker.sweep():
+                    logger.warning(
+                        "stranded approved action run: action_id=%s outcome=%s", action_id, outcome
+                    )
+                next_sweep = time.monotonic() + SWEEP_SECONDS
             run_once(redis, worker, socket.gethostname())
         except (RedisTimeoutError, RedisConnectionError) as exc:
             # A Redis hiccup is not a reason to die; unacknowledged work is retried.

@@ -55,6 +55,7 @@ class FakeExecutionStore:
     claimed: bool = False
     result: tuple[str, str] | None = None  # ("executed", gmail id) or ("failed", reason)
     security_events: list[str] = field(default_factory=list)
+    stranded_ids: list[UUID] = field(default_factory=list)
 
     def load(self, user_id: UUID, action_id: UUID) -> Approved | None:
         return self.action
@@ -75,6 +76,9 @@ class FakeExecutionStore:
 
     def security_event(self, user_id: UUID, kind: str, details: dict[str, Any]) -> None:
         self.security_events.append(kind)
+
+    def stranded(self, user_id: UUID) -> list[UUID]:
+        return list(self.stranded_ids)
 
 
 @dataclass
@@ -270,3 +274,27 @@ def test_e1_an_event_slot_that_became_busy_is_not_created() -> None:
     writer = FakeWriter()
     outcome, _, _ = run(event_action(), events=[event(10, 11)], writer=writer)
     assert outcome == "failed_slot_taken" and writer.created == []
+
+
+def test_e13_an_approval_that_never_reached_the_stream_is_still_sent_once() -> None:
+    # The api saved the approval, then Redis failed before the stream entry: nothing else
+    # would ever pick this action up.
+    mail = FakeMailStore()
+    mail.add_user()
+    stranded = uuid4()
+    store, sender = FakeExecutionStore(approved(), stranded_ids=[stranded]), FakeSender()
+    executor = Executor(
+        store=store,
+        mail=mail,
+        open_calendar=lambda u, t, z: FakeCalendar([]),
+        open_sender=lambda u, t: sender,
+        open_writer=lambda u, t: FakeWriter(),
+        lock=free_lock,
+    )
+    assert executor.sweep() == [(stranded, "executed")]
+    assert len(sender.sent) == 1
+    # The stream entry arriving late, or the next sweep, does not send it again (E8).
+    store.stranded_ids = []
+    assert executor.sweep() == []
+    assert executor.execute(mail.users_to_poll()[0], stranded) != "executed"
+    assert len(sender.sent) == 1

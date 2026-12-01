@@ -14,7 +14,7 @@ Approving is one transaction:
 
 import json
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, time
 from enum import StrEnum
 from typing import Any, Literal, Protocol, cast
 from uuid import UUID
@@ -27,11 +27,26 @@ from shared import metrics, security
 
 
 class ApproveResult(StrEnum):
+    """The outcome of an approval. Every refusal is a code in shared.refusals (E13)."""
+
     APPROVED = "approved"
     NOT_FOUND = "not_found"
-    NOT_PENDING = "not_pending"
     EXPIRED = "expired"
     HASH_MISMATCH = "hash_mismatch"
+    ALREADY_APPROVED = "already_approved"
+    ALREADY_REJECTED = "already_rejected"
+    ALREADY_FAILED = "already_failed"
+
+
+# A decided action says exactly how it was decided, so "already handled" is never vague.
+DECIDED_RESULT = {
+    "approved": ApproveResult.ALREADY_APPROVED,
+    "executing": ApproveResult.ALREADY_APPROVED,
+    "executed": ApproveResult.ALREADY_APPROVED,
+    "rejected": ApproveResult.ALREADY_REJECTED,
+    "failed": ApproveResult.ALREADY_FAILED,
+    "expired": ApproveResult.EXPIRED,
+}
 
 
 @dataclass(frozen=True)
@@ -87,6 +102,49 @@ class HistoryItem:
     at: datetime
     payload: dict[str, Any]
     channel: str | None
+    # Why google-gateway stopped it, for a failed action (shared.refusals codes).
+    failure_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class SchedulingSettings:
+    """The settings google-gateway actually reads when it proposes slots and sets expiry."""
+
+    time_zone: str
+    work_days: tuple[int, ...]  # 0 = Sunday ... 6 = Saturday
+    work_start: time
+    work_end: time
+    end_of_workday: time  # pending actions expire at this time (E7)
+    buffer_minutes: int
+    default_duration_minutes: int
+    updated_at: datetime | None = None
+    updated_via: str | None = None
+
+
+SETTINGS_FIELDS = (
+    "time_zone",
+    "work_days",
+    "work_start",
+    "work_end",
+    "end_of_workday",
+    "buffer_minutes",
+    "default_duration_minutes",
+)
+
+
+@dataclass(frozen=True)
+class Dashboard:
+    """One user's activity since a moment, for the home screen. Counts only, no content."""
+
+    waiting: int  # pending and not expired
+    conversations: int  # threads the agent took up
+    proposals: int  # replies with slots it drafted
+    approved: int
+    booked: int  # meetings created on the calendar
+    approvals_by_channel: dict[str, int]
+    median_minutes_to_approve: float | None
+    security_events: dict[str, int]  # by kind
+    filtered_emails_week: int  # skipped as not a meeting request; kept 7 days only
 
 
 @dataclass(frozen=True)
@@ -141,6 +199,16 @@ class ApiStore(Protocol):
 
     def backup_numbers(self, user_id: UUID) -> list[str]: ...
 
+    def dashboard(self, user_id: UUID, since: datetime) -> Dashboard: ...
+
+    def settings(self, user_id: UUID) -> SchedulingSettings: ...
+
+    def update_settings(
+        self, user_id: UUID, new: SchedulingSettings, via: str
+    ) -> SchedulingSettings:
+        """Save, audit which fields changed (names and values, no secrets), return the result."""
+        ...
+
     def set_backup_numbers(self, user_id: UUID, numbers: list[str]) -> None: ...
 
     def pause(self, user_id: UUID, channel: str) -> int:
@@ -192,6 +260,15 @@ def _invite(row: Any) -> Invite:
 
 _ACTION_COLUMNS = "action_id, kind, status, payload, content_hash, expires_at, created_at"
 
+# Nothing writes 'expired': a pending action whose time passed simply reads as expired (E7).
+# Every query that shows an action's status goes through this one view of the table, so the
+# queue, WhatsApp, history and the dashboard agree on what is still waiting.
+_ACTIONS = (
+    "(SELECT user_id, action_id, kind,"
+    " CASE WHEN status = 'pending' AND expires_at <= now() THEN 'expired' ELSE status END"
+    " AS status, payload, content_hash, expires_at, created_at FROM app.pending_actions) AS a"
+)
+
 
 def _action(row: Any) -> Action:
     return Action(UUID(str(row[0])), row[1], row[2], dict(row[3]), row[4], row[5], row[6])
@@ -205,6 +282,27 @@ def _audit(conn: Any, user_id: UUID, action: str, details: dict[str, Any]) -> No
         ),
         {"u": user_id, "a": action, "d": json.dumps(details)},
     )
+
+
+def _read_settings(conn: Any, user_id: UUID) -> SchedulingSettings:
+    row = conn.execute(
+        text(
+            "SELECT time_zone, work_days, work_start, work_end, end_of_workday, buffer_minutes,"
+            " default_duration_minutes, updated_at, updated_via"
+            " FROM app.settings WHERE user_id = :u"
+        ),
+        {"u": user_id},
+    ).one()  # every user gets a settings row when created (accept_invite, db.dev)
+    return SchedulingSettings(row[0], tuple(row[1]), *row[2:])
+
+
+def _plain(value: Any) -> Any:
+    """A JSON-friendly form for the audit log."""
+    if isinstance(value, time):
+        return value.strftime("%H:%M")
+    if isinstance(value, tuple):
+        return list(value)
+    return value
 
 
 class SqlApiStore:
@@ -233,7 +331,7 @@ class SqlApiStore:
             set_user_context(conn, user_id)
             rows = conn.execute(
                 text(
-                    f"SELECT {_ACTION_COLUMNS} FROM app.pending_actions"  # noqa: S608 - fixed columns
+                    f"SELECT {_ACTION_COLUMNS} FROM {_ACTIONS}"  # noqa: S608 - fixed SQL
                     " WHERE user_id = :u AND status = :s ORDER BY expires_at, created_at"
                 ),
                 {"u": user_id, "s": status},
@@ -245,7 +343,7 @@ class SqlApiStore:
             set_user_context(conn, user_id)
             row = conn.execute(
                 text(
-                    f"SELECT {_ACTION_COLUMNS} FROM app.pending_actions"  # noqa: S608 - fixed columns
+                    f"SELECT {_ACTION_COLUMNS} FROM {_ACTIONS}"  # noqa: S608 - fixed SQL
                     " WHERE user_id = :u AND action_id = :a"
                 ),
                 {"u": user_id, "a": action_id},
@@ -275,7 +373,7 @@ class SqlApiStore:
                 return ApproveResult.NOT_FOUND
             status, stored_hash, expired = row
             if status != "pending":
-                return ApproveResult.NOT_PENDING
+                return DECIDED_RESULT.get(status, ApproveResult.ALREADY_APPROVED)
             if expired:
                 return ApproveResult.EXPIRED
             if stored_hash != content_hash:
@@ -306,6 +404,7 @@ class SqlApiStore:
                 text(
                     "UPDATE app.pending_actions SET status = 'rejected', decided_at = now()"
                     " WHERE user_id = :u AND action_id = :a AND status = 'pending'"
+                    " AND expires_at > now()"
                 ),
                 {"u": user_id, "a": action_id},
             ).rowcount
@@ -406,6 +505,103 @@ class SqlApiStore:
                 {"u": user_id},
             ).scalars()
             return [str(r) for r in rows]
+
+    def dashboard(self, user_id: UUID, since: datetime) -> Dashboard:
+        p = {"u": user_id, "s": since}
+        with self._engine.begin() as conn:
+            set_user_context(conn, user_id)
+
+            def one(sql: str) -> Any:
+                return conn.execute(text(sql), p).scalar_one()
+
+            counts = conn.execute(
+                text(
+                    "SELECT"
+                    " count(*) FILTER (WHERE status = 'pending' AND expires_at > now()),"
+                    " count(*) FILTER (WHERE kind = 'reply_with_slots' AND created_at >= :s),"
+                    " count(*) FILTER (WHERE kind = 'create_event' AND status = 'executed'"
+                    "   AND executed_at >= :s)"
+                    " FROM app.pending_actions WHERE user_id = :u"
+                ),
+                p,
+            ).one()
+            channels = conn.execute(
+                text(
+                    "SELECT channel, count(*) FROM app.approvals"
+                    " WHERE user_id = :u AND approved_at >= :s GROUP BY channel"
+                ),
+                p,
+            ).all()
+            median = one(
+                "SELECT percentile_cont(0.5) WITHIN GROUP"
+                " (ORDER BY extract(epoch FROM p.approved_at - a.created_at) / 60)"
+                " FROM app.approvals AS p JOIN app.pending_actions AS a"
+                " ON a.user_id = p.user_id AND a.action_id = p.action_id"
+                " WHERE p.user_id = :u AND p.approved_at >= :s"
+            )
+            events = conn.execute(
+                text(
+                    "SELECT kind, count(*) FROM app.security_events"
+                    " WHERE user_id = :u AND at >= :s GROUP BY kind"
+                ),
+                p,
+            ).all()
+            return Dashboard(
+                waiting=counts[0],
+                conversations=one(
+                    "SELECT count(*) FROM app.threads WHERE user_id = :u AND created_at >= :s"
+                ),
+                proposals=counts[1],
+                approved=sum(n for _, n in channels),
+                booked=counts[2],
+                approvals_by_channel={c: n for c, n in channels},
+                median_minutes_to_approve=None if median is None else float(median),
+                security_events={k: n for k, n in events},
+                filtered_emails_week=one(
+                    "SELECT count(*) FROM app.skipped_emails"
+                    " WHERE user_id = :u AND received_at >= now() - interval '7 days'"
+                ),
+            )
+
+    def settings(self, user_id: UUID) -> SchedulingSettings:
+        with self._engine.begin() as conn:
+            set_user_context(conn, user_id)
+            return _read_settings(conn, user_id)
+
+    def update_settings(
+        self, user_id: UUID, new: SchedulingSettings, via: str
+    ) -> SchedulingSettings:
+        with self._engine.begin() as conn:
+            set_user_context(conn, user_id)
+            old = _read_settings(conn, user_id)
+            changed = {
+                f: _plain(getattr(new, f))
+                for f in SETTINGS_FIELDS
+                if getattr(new, f) != getattr(old, f)
+            }
+            if not changed:
+                return old
+            conn.execute(
+                text(
+                    "UPDATE app.settings SET time_zone = :tz, work_days = :days,"
+                    " work_start = :ws, work_end = :we, end_of_workday = :eod,"
+                    " buffer_minutes = :buf, default_duration_minutes = :dur,"
+                    " updated_at = now(), updated_via = :via WHERE user_id = :u"
+                ),
+                {
+                    "u": user_id,
+                    "tz": new.time_zone,
+                    "days": list(new.work_days),
+                    "ws": new.work_start,
+                    "we": new.work_end,
+                    "eod": new.end_of_workday,
+                    "buf": new.buffer_minutes,
+                    "dur": new.default_duration_minutes,
+                    "via": via,
+                },
+            )
+            _audit(conn, user_id, "settings_changed", {"via": via, "changed": changed})
+            return _read_settings(conn, user_id)
 
     def set_backup_numbers(self, user_id: UUID, numbers: list[str]) -> None:
         with self._engine.begin() as conn:
@@ -533,14 +729,20 @@ class SqlApiStore:
             set_user_context(conn, user_id)
             rows = conn.execute(
                 text(
-                    "SELECT a.action_id, a.kind, a.status,"
-                    " coalesce(a.executed_at, a.decided_at, a.expires_at), a.payload, p.channel"
+                    "SELECT a.action_id, a.kind,"
+                    " CASE WHEN a.status = 'pending' THEN 'expired' ELSE a.status END,"
+                    " coalesce(a.executed_at, a.decided_at, a.expires_at), a.payload, p.channel,"
+                    " a.failure_reason"
                     " FROM app.pending_actions AS a"
                     " LEFT JOIN app.approvals AS p"
                     " ON p.user_id = a.user_id AND p.action_id = a.action_id"
-                    " WHERE a.user_id = :u AND a.status <> 'pending'"
+                    " WHERE a.user_id = :u"
+                    # Decided actions, and pending ones whose time passed (they read as expired).
+                    " AND NOT (a.status = 'pending' AND a.expires_at > now())"
                     " ORDER BY 4 DESC LIMIT :n"
                 ),
                 {"u": user_id, "n": limit},
             ).all()
-        return [HistoryItem(UUID(str(r[0])), r[1], r[2], r[3], dict(r[4]), r[5]) for r in rows]
+        return [
+            HistoryItem(UUID(str(r[0])), r[1], r[2], r[3], dict(r[4]), r[5], r[6]) for r in rows
+        ]

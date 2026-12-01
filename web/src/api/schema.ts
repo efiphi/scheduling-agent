@@ -195,6 +195,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Dashboard */
+        get: operations["get_dashboard_dashboard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -431,6 +448,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["get_settings_settings_get"];
+        /**
+         * Put Settings
+         * @description Only the signed-in owner, with a CSRF token, changes settings (invariant 9, T4).
+         */
+        put: operations["put_settings_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/whatsapp/verify": {
         parameters: {
             query?: never;
@@ -513,6 +551,33 @@ export interface components {
             /** Numbers */
             numbers: string[];
         };
+        /** DashboardOut */
+        DashboardOut: {
+            /** Approvals Web */
+            approvals_web: number;
+            /** Approvals Whatsapp */
+            approvals_whatsapp: number;
+            /** Approved */
+            approved: number;
+            /** Booked */
+            booked: number;
+            /** Conversations */
+            conversations: number;
+            /** Days */
+            days: number;
+            /** Filtered Emails Week */
+            filtered_emails_week: number;
+            /** Median Minutes To Approve */
+            median_minutes_to_approve: number | null;
+            /** Proposals */
+            proposals: number;
+            /** Security */
+            security: components["schemas"]["SecurityGroupOut"][];
+            /** Security Total */
+            security_total: number;
+            /** Waiting */
+            waiting: number;
+        };
         /** Done */
         Done: {
             /** Status */
@@ -558,6 +623,7 @@ export interface components {
             incoming_sender: string | null;
             /** Kind */
             kind: string;
+            refusal?: components["schemas"]["RefusalOut"] | null;
             /** Status */
             status: string;
             /** Subject */
@@ -656,6 +722,8 @@ export interface components {
             google_status: "connected" | "expired" | "revoked" | "not_connected";
             /** Is Admin */
             is_admin: boolean;
+            /** Spend Cap Reached */
+            spend_cap_reached: boolean;
             /** Status */
             status: string;
             /** Whatsapp Verified */
@@ -676,6 +744,31 @@ export interface components {
              */
             question_id: string;
         };
+        /**
+         * RefusalOut
+         * @description Why something was refused, from the fixed catalog in shared.refusals (E13).
+         */
+        RefusalOut: {
+            /** Code */
+            code: string;
+            /** Detail */
+            detail: string;
+            /** Rule */
+            rule: string;
+            /** Threat */
+            threat: string | null;
+            /** Title */
+            title: string;
+        };
+        /** SecurityGroupOut */
+        SecurityGroupOut: {
+            /** Count */
+            count: number;
+            /** Label */
+            label: string;
+            /** Threats */
+            threats: string[];
+        };
         /** SecurityOut */
         SecurityOut: {
             /** Agent Status */
@@ -686,6 +779,44 @@ export interface components {
             stop_code_set: boolean;
             /** Whatsapp Verified */
             whatsapp_verified: boolean;
+        };
+        /** SettingsIn */
+        SettingsIn: {
+            /** Buffer Minutes */
+            buffer_minutes: number;
+            /** Default Duration Minutes */
+            default_duration_minutes: number;
+            /** End Of Workday */
+            end_of_workday: string;
+            /** Time Zone */
+            time_zone: string;
+            /** Work Days */
+            work_days: number[];
+            /** Work End */
+            work_end: string;
+            /** Work Start */
+            work_start: string;
+        };
+        /** SettingsOut */
+        SettingsOut: {
+            /** Buffer Minutes */
+            buffer_minutes: number;
+            /** Default Duration Minutes */
+            default_duration_minutes: number;
+            /** End Of Workday */
+            end_of_workday: string;
+            /** Time Zone */
+            time_zone: string;
+            /** Updated At */
+            updated_at: string | null;
+            /** Updated Via */
+            updated_via: string | null;
+            /** Work Days */
+            work_days: number[];
+            /** Work End */
+            work_end: string;
+            /** Work Start */
+            work_start: string;
         };
         /** SlotOut */
         SlotOut: {
@@ -1129,6 +1260,39 @@ export interface operations {
             };
         };
     };
+    get_dashboard_dashboard_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                sa_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     healthz_healthz_get: {
         parameters: {
             query?: never;
@@ -1540,6 +1704,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Done"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_settings_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                sa_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_settings_settings_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-csrf-token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                sa_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsOut"];
                 };
             };
             /** @description Validation Error */

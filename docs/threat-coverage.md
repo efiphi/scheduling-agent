@@ -11,7 +11,7 @@ This table says what is checked. Whether it passes is reported by CI.
 | T1 | הדלפת מידע דרך תשובה | 9 | 7 |  |
 | T2 | הוראות מוסתרות | 1 | 5 |  |
 | T3 | זיוף אישור | 11 | 3 |  |
-| T4 | שינוי הגדרות דרך מייל |  | 3 |  |
+| T4 | שינוי הגדרות דרך מייל | 2 | 3 |  |
 | T5 | שימוש בסוכן כדי לפנות לצד שלישי (confused deputy) | 9 | 4 |  |
 | T6 | הזמנות יומן זדוניות |  | 2 |  |
 | T7 | הודעה מועברת עם הוראות |  | 2 |  |
@@ -20,7 +20,7 @@ This table says what is checked. Whether it passes is reported by CI.
 | T10 | זיוף או שימוש חוזר בכפתור אישור | 7 |  |  |
 | T11 | אובדן או גניבה של הטלפון | 5 |  |  |
 | T12 | הנדסה חברתית מול המשתמש |  |  | A person is the target, so code cannot prove the result. What code can do is covered under T5 and E2: new recipients are tagged and full addresses shown. |
-| T13 | דליפה בין משתמשים (cross-tenant) | 23 |  |  |
+| T13 | דליפה בין משתמשים (cross-tenant) | 24 |  |  |
 | T14 | ניצול לרעה של הזמנה | 18 |  |  |
 | T15 | סוכן זדוני או פרוץ בתיאום בין סוכנים (שלב 2) |  | 1 |  |
 | T16 | גניבת טוקני OAuth | 17 |  |  |
@@ -31,7 +31,7 @@ This table says what is checked. Whether it passes is reported by CI.
 | T21 | הגדרות Kubernetes חלשות | 10 |  |  |
 | T22 | דליפת מידע דרך לוגים ומעקב | 13 |  |  |
 | T23 | חשיפה לספק מודל השפה | 1 |  |  |
-| T24 | הצפת מיילים (denial of wallet) | 9 |  |  |
+| T24 | הצפת מיילים (denial of wallet) | 10 |  |  |
 | T25 | לולאה בין סוכנים או מענים אוטומטיים | 3 |  |  |
 | T26 | הצפת היומן | 1 |  |  |
 | T27 | חסימת מספר הווטסאפ | 1 |  |  |
@@ -45,10 +45,10 @@ This table says what is checked. Whether it passes is reported by CI.
 | E4 | פירוש שגוי של תאריכים בשפה טבעית | 2 |  |  |
 | E5 | התחייבויות שלא ביקשו | 1 |  |  |
 | E6 | דליפה בין לקוחות | 1 |  |  |
-| E7 | פעולה שהתיישנה | 5 |  |  |
+| E7 | פעולה שהתיישנה | 8 |  |  |
 | E8 | ביצוע כפול | 7 |  |  |
 | E9 | סיווג שגוי של מיילים | 1 |  |  |
 | E10 | טעויות ב-thread עם כמה משתתפים | 3 |  |  |
 | E11 | ביטול או שינוי של האירוע הלא נכון |  |  | No cancelling or moving events yet: the only actions are a reply and a new event. Needs tests when UC-M4 and UC-M5 are built. |
 | E12 | עייפות אישורים |  |  | A human factor. Measuring it needs real use over time, and the MVP has no such data. |
-| E13 | כשל שקט | 19 |  |  |
+| E13 | כשל שקט | 24 |  |  |

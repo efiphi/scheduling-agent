@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { Account } from "../domain/account";
@@ -22,14 +22,16 @@ function withAccount(overrides: Partial<Account>) {
 describe("status banners", () => {
   it("shows nothing when everything is fine", async () => {
     renderApp("/", withAccount({}));
-    await screen.findByRole("heading", { name: "תור אישורים" });
+    await screen.findByRole("heading", { name: "סקירה" });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("test_t11_paused_banner_on_every_screen", async () => {
     for (const path of ["/", "/settings", "/contacts"]) {
       const { unmount } = renderApp(path, withAccount({ agentStatus: "paused" }));
-      expect(await screen.findByRole("alert", { name: "הסוכן מושהה" })).toBeInTheDocument();
+      const banner = await screen.findByRole("alert", { name: "הסוכן מושהה" });
+      // A working way back, not a dead button: resuming happens on the security screen.
+      expect(within(banner).getByRole("link", { name: "להחזרה לפעולה" })).toHaveAttribute("href", "/settings/security");
       unmount();
     }
   });
@@ -50,7 +52,7 @@ describe("status banners", () => {
 
   it("shows an offline banner when the network drops", async () => {
     renderApp("/", withAccount({}));
-    await screen.findByRole("heading", { name: "תור אישורים" });
+    await screen.findByRole("heading", { name: "סקירה" });
     const original = Object.getOwnPropertyDescriptor(Navigator.prototype, "onLine");
     Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
     try {
@@ -68,14 +70,14 @@ describe("status banners", () => {
 
 describe("action card states", () => {
   it("test_e7_expired_action_is_locked_with_requeue", async () => {
-    renderApp("/", sourceWith([makeAction({ status: "expired" })]));
+    renderApp("/queue", sourceWith([makeAction({ status: "expired" })]));
     expect(await screen.findByText("הפעולה פגה. אפשר להחזיר אותה לתור.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "אשר" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "החזר לתור" })).toBeInTheDocument();
   });
 
   it("test_e13_failed_action_shows_reason", async () => {
-    renderApp("/", sourceWith([makeAction({ status: "failed", failureReason: "המועד כבר לא פנוי" })]));
+    renderApp("/queue", sourceWith([makeAction({ status: "failed", failureReason: "המועד כבר לא פנוי" })]));
     expect(await screen.findByRole("alert")).toHaveTextContent("נכשל: המועד כבר לא פנוי");
   });
 });
@@ -89,7 +91,7 @@ describe("real-time queue", () => {
         return () => {};
       },
     });
-    renderApp("/", source);
+    renderApp("/queue", source);
     expect(await screen.findAllByRole("article")).toHaveLength(2);
     await waitFor(() => expect(push).toBeDefined());
 
@@ -107,7 +109,7 @@ describe("real-time queue", () => {
         return () => {};
       },
     });
-    renderApp("/", source);
+    renderApp("/queue", source);
     await screen.findByRole("button", { name: "אשר" });
     // The page subscribes in an effect, which can run after the button is on screen. On a
     // slow machine (CI) an event sent before that would be lost, so wait for it.

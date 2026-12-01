@@ -21,13 +21,13 @@ export function ActionDetailsPage() {
   }
 
   return (
-    <section className="flex flex-col gap-3.5">
+    <section className="flex flex-col gap-4">
       <BackLink />
       <ActionCard action={action} />
 
       {action.explanation && (
-        <section aria-labelledby="explanation-title" className="rounded-[var(--radius-card)] border border-line bg-surface p-4">
-          <h2 id="explanation-title" className="mb-1.5 text-[0.9375rem] font-semibold">
+        <section aria-labelledby="explanation-title" className="rounded-card border border-line bg-surface p-4">
+          <h2 id="explanation-title" className="mb-2 text-body font-semibold">
             למה הסוכן הציע את זה
           </h2>
           <p className="text-sm leading-relaxed text-ink-soft" dir="auto">
@@ -37,8 +37,8 @@ export function ActionDetailsPage() {
       )}
 
       {action.source && (
-        <section aria-labelledby="source-title" className="rounded-[var(--radius-card)] border border-line bg-surface p-4">
-          <h2 id="source-title" className="mb-2 text-[0.9375rem] font-semibold">
+        <section aria-labelledby="source-title" className="rounded-card border border-line bg-surface p-4">
+          <h2 id="source-title" className="mb-2 text-body font-semibold">
             ההודעה המקורית
           </h2>
           <dl className="mb-3 text-sm text-muted">
@@ -60,7 +60,7 @@ export function ActionDetailsPage() {
             <dd className="inline">{formatDateTime(action.source.receivedAt)}</dd>
           </dl>
           {/* T19: untrusted content is text only; links are not made clickable. */}
-          <p className="rounded-xl bg-sunken p-3 text-sm leading-relaxed whitespace-pre-wrap" dir="auto">
+          <p className="rounded-control bg-sunken p-3 text-sm leading-relaxed whitespace-pre-wrap" dir="auto">
             {action.source.text}
           </p>
           <p className="mt-2 text-xs text-muted">המייל מוצג כטקסט בלבד. קישורים בו לא לחיצים.</p>
@@ -72,7 +72,7 @@ export function ActionDetailsPage() {
 
 function BackLink() {
   return (
-    <Link to="/" className={`${buttonClass.secondary} min-h-11 self-start rounded-full px-4 text-sm`}>
+    <Link to="/queue" className={`${buttonClass.secondary} min-h-11 self-start rounded-full px-4 text-sm`}>
       <Icon name="back" className="size-4" />
       חזרה לתור
     </Link>

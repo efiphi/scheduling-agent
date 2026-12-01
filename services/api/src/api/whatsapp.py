@@ -35,7 +35,8 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from pydantic import SecretStr
 from redis import Redis
 
-from api.store import ApiStore
+from api.store import DECIDED_RESULT, ApiStore, ApproveResult
+from shared import refusals
 from shared.time_format import format_slot
 
 logger = logging.getLogger(__name__)
@@ -54,12 +55,6 @@ VERIFIED_REPLY = "המספר אומת. מעכשיו אפשר לדבר איתי �
 OWNER_REPLY = "אין כרגע פעולות שמחכות לאישור. כשתגיע בקשה, היא תופיע כאן עם כפתורים, וגם באפליקציה."
 APPROVED_REPLY = "אושר. שולח עכשיו."
 REJECTED_REPLY = "נדחה. שום דבר לא נשלח."
-DECISION_ERRORS = {
-    "hash_mismatch": "התוכן השתנה מאז ההודעה הזאת, ולכן האישור לא נקלט. בדוק באפליקציה.",
-    "expired": "הפעולה כבר פגה.",
-    "not_pending": "הפעולה כבר טופלה.",
-    "not_found": "הפעולה לא נמצאה.",
-}
 # Button ids carry the action and, for approval, the hash of the exact content shown in
 # that message: pressing it approves that content and nothing else (invariant 4, T3).
 APPROVE_PREFIX, REJECT_PREFIX = "approve:", "reject:"
@@ -209,6 +204,13 @@ class InboxState:
         count = self._redis.get(f"wa-rate:{kind}:{_digest(key)}")
         return count is not None and int(count) >= limit[0]
 
+    def handled(self, message_id: str) -> bool:
+        """True if this message was already handled: Meta re-sends when it gets no answer."""
+        return bool(self._redis.exists(f"wa-seen:{_digest(message_id)}"))
+
+    def mark_handled(self, message_id: str) -> None:
+        self._redis.set(f"wa-seen:{_digest(message_id)}", 1, ex=86_400)
+
     def open_window(self, user_id: UUID) -> None:
         self._redis.set(f"wa-window:{user_id}", 1, ex=WINDOW_SECONDS)
 
@@ -273,6 +275,15 @@ class Inbox:
     hand_over: Callable[[UUID, UUID], None] = lambda user_id, action_id: None
 
     def handle(self, message: Inbound) -> str:
+        # Marked only after it was handled: if handling fails, Meta's re-send still gets
+        # through, so a stop code is never lost to a crash (invariant 12).
+        if self.state.handled(message.message_id):
+            return "duplicate"  # already handled once: no second round of cards
+        outcome = self._handle(message)
+        self.state.mark_handled(message.message_id)
+        return outcome
+
+    def _handle(self, message: Inbound) -> str:
         number, text = message.sender, message.text
         if self.state.over_limit("sender", number, SENDER_LIMIT):
             return "rate_limited"
@@ -342,25 +353,31 @@ class Inbox:
                 action_id = UUID(action_text)
                 result = self.store.approve(user_id, action_id, content_hash, channel="whatsapp")
                 if result.value != "approved":
-                    self.sender.send_text(
-                        number, DECISION_ERRORS.get(result.value, "האישור לא נקלט.")
-                    )
+                    # The same explanation the web app shows, from one catalog (E13).
+                    self.sender.send_text(number, refusals.as_text(result.value))
                     return f"approve_{result.value}"
                 self.hand_over(user_id, action_id)
                 self.sender.send_text(number, APPROVED_REPLY)
                 return "approved"
             if button_id.startswith(REJECT_PREFIX):
                 action_id = UUID(button_id.removeprefix(REJECT_PREFIX))
-                done = self.store.reject(user_id, action_id)
-                self.sender.send_text(
-                    number, REJECTED_REPLY if done else DECISION_ERRORS["not_pending"]
-                )
-                return "rejected" if done else "reject_not_pending"
+                if self.store.reject(user_id, action_id):
+                    self.sender.send_text(number, REJECTED_REPLY)
+                    return "rejected"
+                why = self._why_not_pending(user_id, action_id)
+                self.sender.send_text(number, refusals.as_text(why))
+                return f"reject_{why}"
         except ValueError:
             pass
         # Not a button we made: never guess what it meant.
         self.store.security_event(user_id, "whatsapp_unknown_button", {})
         return "unknown_button"
+
+    def _why_not_pending(self, user_id: UUID, action_id: UUID) -> str:
+        action = self.store.action(user_id, action_id)
+        if action is None:
+            return ApproveResult.NOT_FOUND.value
+        return DECIDED_RESULT.get(action.status, ApproveResult.ALREADY_APPROVED).value
 
     def _unknown(self, number: str, text: str) -> str:
         if self.state.over_limit("verify", number, VERIFY_FAILURE_LIMIT):

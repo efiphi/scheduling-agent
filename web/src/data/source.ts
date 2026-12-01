@@ -1,5 +1,6 @@
-import type { Account, Contact, DailySummary, HistoryEntry, Invite, ManagedUser, Settings } from "../domain/account";
-import type { PendingAction } from "../domain/actions";
+import type { Account, Contact, DailySummary, HistoryEntry, Invite, ManagedUser, SaveSettingsResult, Settings } from "../domain/account";
+import type { PendingAction, Refusal } from "../domain/actions";
+import type { Dashboard } from "../domain/dashboard";
 import type { QueueEvent } from "../domain/queue";
 
 /** A question from the agent when it could not decide (UC-M7). Untrusted text: plain only. */
@@ -9,7 +10,7 @@ export interface AgentQuestion {
   createdAt: string;
 }
 
-export type DecisionResult = { ok: true } | { ok: false; reason: string };
+export type DecisionResult = { ok: true } | { ok: false; reason: string; refusal?: Refusal };
 
 /** What the security screen shows. Backup numbers arrive masked to their last four digits. */
 export interface SecurityStatus {
@@ -39,7 +40,9 @@ export interface DataSource {
   getAction(id: string): Promise<PendingAction | null>;
   listHistory(): Promise<HistoryEntry[]>;
   listContacts(): Promise<Contact[]>;
+  getDashboard(): Promise<Dashboard | null>;
   getSettings(): Promise<Settings | null>;
+  saveSettings(settings: Settings): Promise<SaveSettingsResult>;
   getAccount(): Promise<Account | null>;
   getSummary(): Promise<DailySummary | null>;
   listUsers(): Promise<ManagedUser[]>;
@@ -74,7 +77,9 @@ export const notConnectedSource: DataSource = {
   getAction: () => Promise.resolve(null),
   listHistory: () => Promise.resolve([]),
   listContacts: () => Promise.resolve([]),
+  getDashboard: () => Promise.resolve(null),
   getSettings: () => Promise.resolve(null),
+  saveSettings: () => Promise.resolve({ ok: false, reason: "not_connected" }),
   getAccount: () => Promise.resolve(null),
   getSummary: () => Promise.resolve(null),
   listUsers: () => Promise.resolve([]),

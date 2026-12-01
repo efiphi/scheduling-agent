@@ -1,8 +1,9 @@
 import { redirect } from "react-router";
 
 import type { components } from "../api/schema";
-import type { Account, ConnectionStatus, HistoryEntry, Invite, ManagedUser } from "../domain/account";
-import type { PendingAction } from "../domain/actions";
+import type { Account, ConnectionStatus, HistoryEntry, Invite, ManagedUser, SaveSettingsResult, Settings } from "../domain/account";
+import type { PendingAction, Refusal } from "../domain/actions";
+import type { Dashboard } from "../domain/dashboard";
 import type { AgentQuestion, DataSource, DecisionResult, InviteResult, SecurityStatus, WhatsAppVerification } from "./source";
 
 // The real API (services/api), reached at /api through the Vite dev proxy or nginx, so the
@@ -19,6 +20,9 @@ type AdminUserOut = components["schemas"]["AdminUserOut"];
 type InviteCheckOut = components["schemas"]["InviteCheckOut"];
 type LoginUrlOut = components["schemas"]["LoginUrlOut"];
 type HistoryOut = components["schemas"]["HistoryOut"];
+type SettingsOut = components["schemas"]["SettingsOut"];
+type DashboardOut = components["schemas"]["DashboardOut"];
+type SettingsIn = components["schemas"]["SettingsIn"];
 
 const historyStatus: Record<string, string> = {
   executed: "בוצע",
@@ -39,6 +43,50 @@ export function toHistoryEntry(h: HistoryOut): HistoryEntry {
     decidedBy: h.channel ? "אתה" : undefined,
     channel: h.channel?.startsWith("whatsapp") ? "whatsapp" : h.channel === "email" ? "email" : "web",
     contactName: h.incoming_sender ?? undefined,
+    refusal: h.refusal ?? undefined,
+  };
+}
+
+/**
+ * A refused request. The api sends either a plain code or a full explanation
+ * ({code, title, detail, rule, threat}); both become a reason, the latter also a refusal.
+ */
+export async function failure(response: Response): Promise<DecisionResult> {
+  const detail = await response.json().then((j: { detail?: unknown }) => j.detail, () => undefined);
+  if (typeof detail === "string") return { ok: false, reason: detail };
+  if (isRefusal(detail)) return { ok: false, reason: detail.code, refusal: detail };
+  return { ok: false, reason: String(response.status) };
+}
+
+function isRefusal(value: unknown): value is Refusal {
+  if (typeof value !== "object" || value === null) return false;
+  const r = value as Record<string, unknown>;
+  return ["code", "title", "detail", "rule"].every((k) => typeof r[k] === "string");
+}
+
+export function toSettings(s: SettingsOut): Settings {
+  return {
+    timeZone: s.time_zone,
+    workDays: s.work_days,
+    workStart: s.work_start,
+    workEnd: s.work_end,
+    endOfWorkday: s.end_of_workday,
+    bufferMinutes: s.buffer_minutes,
+    defaultDurationMinutes: s.default_duration_minutes,
+    updatedAt: s.updated_at ?? undefined,
+    updatedVia: s.updated_via ? (s.updated_via.startsWith("whatsapp") ? "whatsapp" : s.updated_via === "email" ? "email" : "web") : undefined,
+  };
+}
+
+function fromSettings(s: Settings): SettingsIn {
+  return {
+    time_zone: s.timeZone,
+    work_days: s.workDays,
+    work_start: s.workStart,
+    work_end: s.workEnd,
+    end_of_workday: s.endOfWorkday,
+    buffer_minutes: s.bufferMinutes,
+    default_duration_minutes: s.defaultDurationMinutes,
   };
 }
 
@@ -110,9 +158,7 @@ export function createHttpSource(fetchCsrf: () => Promise<string> = defaultCsrf)
   }
 
   async function result(response: Response): Promise<DecisionResult> {
-    if (response.ok) return { ok: true };
-    const detail = await response.json().then((j: { detail?: unknown }) => j.detail, () => undefined);
-    return { ok: false, reason: typeof detail === "string" ? detail : String(response.status) };
+    return response.ok ? { ok: true } : failure(response);
   }
 
   async function post(path: string, body?: unknown): Promise<DecisionResult> {
@@ -123,9 +169,7 @@ export function createHttpSource(fetchCsrf: () => Promise<string> = defaultCsrf)
       headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    if (response.ok) return { ok: true };
-    const detail = await response.json().then((j: { detail?: unknown }) => j.detail, () => undefined);
-    return { ok: false, reason: typeof detail === "string" ? detail : String(response.status) };
+    return response.ok ? { ok: true } : failure(response);
   }
 
   return {
@@ -145,7 +189,7 @@ export function createHttpSource(fetchCsrf: () => Promise<string> = defaultCsrf)
         whatsappVerified: me.whatsapp_verified,
         backupNumbers: [],
         isAdmin: me.is_admin,
-        spendCapReached: false,
+        spendCapReached: me.spend_cap_reached,
       };
     },
     listQuestions: async (): Promise<AgentQuestion[]> =>
@@ -211,7 +255,30 @@ export function createHttpSource(fetchCsrf: () => Promise<string> = defaultCsrf)
     // Not in the API yet in the MVP: empty screens until their endpoints exist.
     listHistory: async () => (await getJson<HistoryOut[]>("/history")).map(toHistoryEntry),
     listContacts: () => Promise.resolve([]),
-    getSettings: () => Promise.resolve(null),
+    getDashboard: async (): Promise<Dashboard> => {
+      const d = await getJson<DashboardOut>("/dashboard?days=30");
+      return {
+        days: d.days,
+        waiting: d.waiting,
+        conversations: d.conversations,
+        proposals: d.proposals,
+        approved: d.approved,
+        booked: d.booked,
+        approvalsWeb: d.approvals_web,
+        approvalsWhatsapp: d.approvals_whatsapp,
+        medianMinutesToApprove: d.median_minutes_to_approve ?? null,
+        security: d.security,
+        securityTotal: d.security_total,
+        filteredEmailsWeek: d.filtered_emails_week,
+      };
+    },
+    getSettings: async () => toSettings(await getJson<SettingsOut>("/settings")),
+    saveSettings: async (settings): Promise<SaveSettingsResult> => {
+      const response = await send("PUT", "/settings", fromSettings(settings));
+      if (response.ok) return { ok: true, settings: toSettings((await response.json()) as SettingsOut) };
+      const failed = await failure(response);
+      return { ok: false, reason: failed.ok ? "" : failed.reason };
+    },
     getSummary: () => Promise.resolve(null),
     // MVP: poll for new actions instead of Server-Sent Events (docs/04-web-app.md, decision
     // recorded there). A card that appears is announced as "created".

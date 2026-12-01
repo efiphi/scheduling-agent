@@ -1,8 +1,9 @@
 """Approving on WhatsApp (UC-W4, UC-W6): the same approval record, bound to the hash."""
 
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from api_fakes import HASH, FakeStore
@@ -46,12 +47,14 @@ def s() -> Setup:
 
 
 def press(s: Setup, button_id: str, sender: str = OWNER) -> str:
-    return s.inbox.handle(Inbound(sender=sender, text="", message_id="m", button_id=button_id))
+    return s.inbox.handle(
+        Inbound(sender=sender, text="", message_id=f"m.{uuid4().hex}", button_id=button_id)
+    )
 
 
 def test_uc_w4_any_message_shows_waiting_actions_with_buttons(s: Setup) -> None:
     action = s.store.add_action(s.user)
-    assert s.inbox.handle(Inbound(OWNER, "היי", "m")) == "offered"
+    assert s.inbox.handle(Inbound(OWNER, "היי", f"m.{uuid4().hex}")) == "offered"
     [(to, text, buttons)] = s.sender.buttons
     assert to == OWNER and "dana@example.org" in text
     assert "מועדים פנויים:" in text and "יום " in text  # dates in Hebrew, not ISO
@@ -60,7 +63,7 @@ def test_uc_w4_any_message_shows_waiting_actions_with_buttons(s: Setup) -> None:
 
 
 def test_nothing_waiting_says_so(s: Setup) -> None:
-    s.inbox.handle(Inbound(OWNER, "היי", "m"))
+    s.inbox.handle(Inbound(OWNER, "היי", f"m.{uuid4().hex}"))
     assert s.sender.sent == [(OWNER, OWNER_REPLY)]
 
 
@@ -81,7 +84,7 @@ def test_t3_a_button_for_older_content_does_not_approve_the_new_content(s: Setup
 def test_t10_pressing_approve_twice_approves_once(s: Setup) -> None:
     action = s.store.add_action(s.user)
     press(s, f"approve:{action}:{HASH}")
-    assert press(s, f"approve:{action}:{HASH}") == "approve_not_pending"
+    assert press(s, f"approve:{action}:{HASH}") == "approve_already_approved"
     assert len(s.handed) == 1
 
 
@@ -132,3 +135,10 @@ def test_an_action_already_decided_is_not_announced(s: Setup) -> None:
     action = s.store.add_action(s.user)
     s.store.reject(s.user, action)
     assert s.notifier.notify(s.user, action) == "not_pending"
+
+
+def test_e7_an_expired_action_is_not_offered_again(s: Setup) -> None:
+    s.store.add_action(s.user, expires_in=timedelta(minutes=-1))
+    # Before: every message from the owner re-sent every expired card, forever.
+    assert s.inbox.handle(Inbound(OWNER, "היי", "m-expired")) == "owner"
+    assert s.sender.buttons == []

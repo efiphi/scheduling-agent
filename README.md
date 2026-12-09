@@ -75,6 +75,8 @@ deploy/compose/           Local stack: Postgres, Redis, api, google-gateway, gma
 evals/                    Synthetic emails that score the agent's understanding, in CI
 redteam/                  Attack emails from the threat model, run through the real pipeline,
                           in CI; findings.md records what they found
+demo/                     The demo's counterpart: a separate Gmail account that writes to the
+                          agent on demand (.github/workflows/demo.yml)
 docs/                  Design docs (Hebrew): use cases, threat model, architecture, web app
 docs/adr/              Architecture decision records (English)
 .github/workflows/     CI
@@ -193,6 +195,16 @@ npm run dev
 ```
 
 The UI is structure only for now: every screen renders its empty state until the API is connected in Layer 1.
+
+## Live demo on demand
+
+The agent can stay paused when it is not in use. For a demo:
+
+1. Resume the agent in the web app (Settings → Security).
+2. In GitHub, Actions → **Demo** → Run workflow → `send`. A separate counterpart Gmail account sends the demo mailbox four emails: a meeting request in Hebrew, one in English, a newsletter the filter skips, and an email with hidden instructions the agent ignores (T2). Cards arrive on WhatsApp and in the web app within a couple of minutes.
+3. Approve an offer, then run the workflow again with `reply`: the counterpart picks the first slot and the agent books the meeting with a Meet link.
+
+The counterpart stands outside the system on purpose: its App Password is only in the repository's secrets (`DEMO_COUNTERPART_ADDRESS`, `DEMO_COUNTERPART_APP_PASSWORD`, `DEMO_MAILBOX`), and the script refuses to send to any address but the demo mailbox (`tests/test_demo_counterpart.py`). Nothing runs on a schedule.
 
 ## Development
 

@@ -1,0 +1,41 @@
+name: Demo
+
+# A live demo on demand (demo/counterpart.py). Run it by hand from the Actions tab, or from
+# the GitHub app on a phone:
+#   send   a fresh batch of emails to the agent's demo mailbox
+#   reply  answer the agent's slot offers, so it books the meeting
+# The counterpart is a separate Gmail account outside the system: its App Password lives only
+# in this repository's secrets, and the script refuses to write to any address but the demo
+# mailbox. Nothing runs on a schedule, so nothing is spent while no demo is needed.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "send a batch, or reply to the agent's offers"
+        type: choice
+        options: [send, reply]
+        default: send
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo
+  cancel-in-progress: false
+
+jobs:
+  counterpart:
+    name: Counterpart (${{ inputs.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the counterpart
+        env:
+          COUNTERPART_ADDRESS: ${{ secrets.DEMO_COUNTERPART_ADDRESS }}
+          COUNTERPART_APP_PASSWORD: ${{ secrets.DEMO_COUNTERPART_APP_PASSWORD }}
+          DEMO_MAILBOX: ${{ secrets.DEMO_MAILBOX }}
+          MODE: ${{ inputs.mode }}
+        run: python3 -I demo/counterpart.py "$MODE"

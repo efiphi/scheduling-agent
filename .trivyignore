@@ -1,0 +1,9 @@
+# Image advisories CI accepts for now, each with a reason and a date (T20). Trivy reads this
+# file by default and stops ignoring an entry after its exp: date.
+#
+# OpenSSL in the Debian base image (python:3.13-slim): denial of service in its QUIC code.
+# Our services speak HTTP/1.1 and HTTP/2 over TLS through Python's ssl module and never use
+# QUIC. Debian's fix (3.5.10) is days old, under the two-week age rule for new versions;
+# move the base image digest to one that includes it once it is old enough.
+CVE-2026-107494 exp:2026-12-23
+CVE-2026-124709 exp:2026-12-23

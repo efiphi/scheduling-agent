@@ -7,3 +7,8 @@
 # move the base image digest to one that includes it once it is old enough.
 CVE-2026-107494 exp:2026-12-23
 CVE-2026-124709 exp:2026-12-23
+
+# glibc in the same base image: OUTPUT_CHARSET is not sanitized. Exploiting it needs control
+# of a process's environment inside the container, which only our own code has. Same plan:
+# move the base image digest once a fixed one (2.41-12+deb13u6) is two weeks old.
+CVE-2026-136270 exp:2026-12-23

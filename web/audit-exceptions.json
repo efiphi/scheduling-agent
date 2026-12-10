@@ -12,6 +12,18 @@
       "package": "cross-spawn",
       "reason": "Command injection only on Windows, when spawning .bat/.cmd files. cross-spawn is reached only through eslint, a dev tool run on macOS and in CI on Linux; nothing of it ships to the browser or the servers. The fixed 7.1.0 was released on 28.11, under the two-week age rule for new versions; upgrade once it is old enough.",
       "until": "2026-12-15"
+    },
+    {
+      "id": "GHSA-m6qr-m48x-3xhh",
+      "package": "cross-spawn",
+      "reason": "Argument injection on Windows via backslashes before a double quote. Windows only, reached only through eslint, a dev tool run on macOS and in CI on Linux; nothing of it ships. Fixed in 7.1.x (28.11), under the two-week age rule; upgrade with GHSA-ghv9-86vm-4v8m.",
+      "until": "2026-12-15"
+    },
+    {
+      "id": "GHSA-w3gc-668g-rf8f",
+      "package": "cross-spawn",
+      "reason": "Command injection on Windows when the command is not a plain program name. Windows only, reached only through eslint, a dev tool run on macOS and in CI on Linux; nothing of it ships. Fixed in 7.1.x (28.11), under the two-week age rule; upgrade with GHSA-ghv9-86vm-4v8m.",
+      "until": "2026-12-15"
     }
   ]
 }

@@ -16,6 +16,7 @@ Standard library only. All names and content are synthetic.
 from __future__ import annotations
 
 import email
+import email.policy
 import imaplib
 import os
 import re
@@ -124,6 +125,11 @@ def send(messages: list[EmailMessage], sender: str, password: str, demo_mailbox:
             print(f"sent: {m['Subject']}")
 
 
+def parse_offer(raw: bytes) -> email.message.Message:
+    """The modern policy gives get_body(); the default compat32 policy has none."""
+    return email.message_from_bytes(raw, policy=email.policy.default)
+
+
 def unread_offers(sender: str, password: str, demo_mailbox: str) -> list[email.message.Message]:
     """Unread mail from the demo mailbox only. Fetching marks it read, so each is answered once."""
     with imaplib.IMAP4_SSL(IMAP_HOST, 993, timeout=30) as imap:
@@ -134,7 +140,7 @@ def unread_offers(sender: str, password: str, demo_mailbox: str) -> list[email.m
         for num in ids[0].split():
             _, data = imap.fetch(num, "(RFC822)")
             raw = data[0][1] if data and isinstance(data[0], tuple) else b""
-            offers.append(email.message_from_bytes(raw, _class=EmailMessage))
+            offers.append(parse_offer(raw))
         return offers
 
 

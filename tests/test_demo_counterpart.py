@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import email.message
 from datetime import date
 from email.message import EmailMessage
 
@@ -37,13 +38,14 @@ def test_any_other_recipient_is_refused_before_connecting(monkeypatch: pytest.Mo
         counterpart.guard(hidden, DEMO)
 
 
-def _offer(body: str) -> EmailMessage:
+def _offer(body: str) -> email.message.Message:
     m = EmailMessage()
     m["From"] = DEMO
     m["Subject"] = "Re: Quick sync on the Q1 roadmap (09.12)"
     m["Message-ID"] = "<offer-1@example.com>"
     m.set_content(body)
-    return m
+    # Round-trip through bytes, as the reply mode reads it from IMAP.
+    return counterpart.parse_offer(m.as_bytes())
 
 
 def test_reply_picks_the_first_slot_in_the_thread() -> None:

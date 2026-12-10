@@ -104,6 +104,7 @@ files = [
   "services/agent/tests",
   "evals",
   "redteam",
+  "demo",
   "tests",
 ]
 
